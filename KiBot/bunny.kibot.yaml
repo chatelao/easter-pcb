@@ -18,8 +18,8 @@ outputs:
       auto_crop: true
       ray_tracing: false
       no_virtual: true
-      background1: "26 32 38"
-      background2: "26 32 38"
+      background1: "#1a2026"
+      background2: "#1a2026"
 
   - name: render_bottom_png
     comment: "Real KiCad 3D bottom render (orthographic)"
@@ -34,8 +34,8 @@ outputs:
       auto_crop: true
       ray_tracing: false
       no_virtual: true
-      background1: "26 32 38"
-      background2: "26 32 38"
+      background1: "#1a2026"
+      background2: "#1a2026"
 
   - name: sch_svg
     comment: "Real KiCad schematic SVG export"
