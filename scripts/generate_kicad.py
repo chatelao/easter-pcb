@@ -485,7 +485,8 @@ def build_bunny_kicad(bunny_name: str, out_root: str = "KiCad") -> dict:
 
     # Compute scale & centering from edge-cuts silhouette
     edge_entry = next(le for le in layer_entries if le["id"] == "edge-cuts")
-    edge_polys = extract_evenodd_polygons(edge_entry["path"], min_area_px=150.0, simplify_tol_px=1.0)
+    edge_tol = 0.65 if bunny_name == "bunny-front-black-gold" else 1.0
+    edge_polys = extract_evenodd_polygons(edge_entry["path"], min_area_px=150.0, simplify_tol_px=edge_tol)
     cx, cy, scale, w_mm, h_mm = compute_board_transform(edge_polys)
 
     mappings, notes, user_aliases = assign_kicad_layers(layer_entries)
@@ -511,9 +512,12 @@ def build_bunny_kicad(bunny_name: str, out_root: str = "KiCad") -> dict:
                     line_count += len(hlines)
             continue
 
-        # Artwork layers: simplify slightly harder on huge silkscreen files so KiCad stays snappy
+        # Artwork layers: tighter tolerance on black bunny for smooth curves
         min_area = 10.0 if lid != "soldermask" else 200.0
-        tol = 1.1 if "silkscreen" in lid or "copper" in lid or "fr4" in lid else 1.2
+        if bunny_name == "bunny-front-black-gold":
+            tol = 0.55
+        else:
+            tol = 1.1 if "silkscreen" in lid or "copper" in lid or "fr4" in lid else 1.2
         polys = extract_evenodd_polygons(le["path"], min_area_px=min_area, simplify_tol_px=tol)
 
         for p_idx, (outer, holes) in enumerate(polys):

@@ -62,7 +62,7 @@
     )
   )
 
-  (text "Easter PCB Bunny: Front Black Gold\nBoard Size: ~46.4 mm x 80.0 mm (1.6 mm FR4, ENIG finish)\nSource Repo: https://github.com/chatelao/easter-pcb\n\nPCB Layer Stack Mapping:\n  - Eco1.User  ← Soldermask (Black) (soldermask body reference)\n  - F.Cu + F.Mask ← Copper / Gold (ENIG) (exposed ENIG gold copper)\n  - F.SilkS    ← Silkscreen (White)\n  - Edge.Cuts  ← Edge.Cuts (board outline & cutouts)" (at 38.1 50.8 0)
+  (text "Easter PCB Bunny: Front Black Gold\nBoard Size: ~46.3 mm x 80.0 mm (1.6 mm FR4, ENIG finish)\nSource Repo: https://github.com/chatelao/easter-pcb\n\nPCB Layer Stack Mapping:\n  - Eco1.User  ← Soldermask (Black) (soldermask body reference)\n  - F.Cu + F.Mask ← Copper / Gold (ENIG) (exposed ENIG gold copper)\n  - F.SilkS    ← Silkscreen (White)\n  - Edge.Cuts  ← Edge.Cuts (board outline & cutouts)" (at 38.1 50.8 0)
     (effects (font (size 2.0 2.0)) (justify left top))
     (uuid b1336e90-a631-5fa7-a72e-0035394eb51d)
   )

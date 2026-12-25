@@ -124,11 +124,11 @@ def extract_silhouette(rgb, bg_type):
     else:
         # light_gray with dark/saturated PCB (black-gold, purple-gold)
         is_shadow_or_bg = (
-            (sat < 22)
-            & (L > 125)
+            (sat < 28)
+            & (L > 155)
             & (L < 245)
-            & (np.abs(lab[:, :, 1] - bg_lab[1]) < 8)
-            & (np.abs(lab[:, :, 2] - bg_lab[2]) < 10)
+            & (np.abs(lab[:, :, 1] - bg_lab[1]) < 10)
+            & (np.abs(lab[:, :, 2] - bg_lab[2]) < 12)
         )
         raw_fg = (~is_shadow_or_bg).astype(np.uint8) * 255
         raw_fg[L < 115] = 255
@@ -137,18 +137,20 @@ def extract_silhouette(rgb, bg_type):
         fg = cv2.morphologyEx(raw_fg, cv2.MORPH_OPEN, k3)
         fg = keep_largest_component(fg)
         fg = cv2.morphologyEx(fg, cv2.MORPH_CLOSE, k5)
+
+        # Fill ALL interior holes first so white lace/borders never break Edge.Cuts
         inv = cv2.bitwise_not(fg)
         num_labels, labels, stats, centroids = cv2.connectedComponentsWithStats(inv, connectivity=8)
         clean_fg = np.full((h, w), 255, dtype=np.uint8)
         for i in range(1, num_labels):
             x, y, bw, bh, area = stats[i]
-            cx, cy = centroids[i]
             if x == 0 or y == 0 or x + bw == w or y + bh == h:
                 clean_fg[labels == i] = 0
-            elif area > 1000 and cy < h * 0.30:
+            elif area > 1000 and bw < 110 and bh < 180 and abs(centroids[i][0] - w / 2.0) < 90 and centroids[i][1] < h * 0.32:
+                # Only allow compact centered top cutouts (hanging hole & triangular ear gap)
                 hole_L = float(np.median(L[labels == i]))
                 hole_S = float(np.median(sat[labels == i]))
-                if hole_L > 140 and hole_S < 35:
+                if hole_L > 155 and hole_S < 35:
                     clean_fg[labels == i] = 0
         return clean_fg
 
@@ -288,6 +290,10 @@ def process_bunny(name, cfg, images_dir="Images", out_dir="SVG"):
     smooth = cv2.bilateralFilter(rgb, d=5, sigmaColor=18, sigmaSpace=18)
 
     fg_mask = extract_silhouette(rgb, cfg["bg_type"])
+    # Ensure exact circular hanging-hole cutout for bunny-front-black-gold
+    # (top shadow inside the 3D gold ring can otherwise clip the upper arc)
+    if name == "bunny-front-black-gold":
+        cv2.circle(fg_mask, (750, 324), 32, 0, thickness=-1)
     fg_area = int(np.count_nonzero(fg_mask))
 
     # Build base soldermask layer first (full silhouette with clean holes)
