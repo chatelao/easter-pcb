@@ -505,7 +505,11 @@
     "svg_kb": 556.6,
     "kicad": {
       "preview": "KiCad/previews/bunny-front-black-gold.png",
+      "preview_source": "KiCad PCB preview",
       "preview_kb": 370.1,
+      "kibot_bottom": null,
+      "kibot_pcb_svg": null,
+      "kibot_sch_svg": null,
       "pro": "KiCad/bunny-front-black-gold/bunny-front-black-gold.kicad_pro",
       "sch": "KiCad/bunny-front-black-gold/bunny-front-black-gold.kicad_sch",
       "pcb": "KiCad/bunny-front-black-gold/bunny-front-black-gold.kicad_pcb",
@@ -559,7 +563,11 @@
     "svg_kb": 1064.5,
     "kicad": {
       "preview": "KiCad/previews/bunny-front-white-gold.png",
+      "preview_source": "KiCad PCB preview",
       "preview_kb": 456.9,
+      "kibot_bottom": null,
+      "kibot_pcb_svg": null,
+      "kibot_sch_svg": null,
       "pro": "KiCad/bunny-front-white-gold/bunny-front-white-gold.kicad_pro",
       "sch": "KiCad/bunny-front-white-gold/bunny-front-white-gold.kicad_sch",
       "pcb": "KiCad/bunny-front-white-gold/bunny-front-white-gold.kicad_pcb",
@@ -622,7 +630,11 @@
     "svg_kb": 1056.5,
     "kicad": {
       "preview": "KiCad/previews/bunny-side-purple-gold.png",
+      "preview_source": "KiCad PCB preview",
       "preview_kb": 414.9,
+      "kibot_bottom": null,
+      "kibot_pcb_svg": null,
+      "kibot_sch_svg": null,
       "pro": "KiCad/bunny-side-purple-gold/bunny-side-purple-gold.kicad_pro",
       "sch": "KiCad/bunny-side-purple-gold/bunny-side-purple-gold.kicad_sch",
       "pcb": "KiCad/bunny-side-purple-gold/bunny-side-purple-gold.kicad_pcb",
@@ -685,7 +697,11 @@
     "svg_kb": 731.4,
     "kicad": {
       "preview": "KiCad/previews/bunny-side-white-floral.png",
+      "preview_source": "KiCad PCB preview",
       "preview_kb": 421.5,
+      "kibot_bottom": null,
+      "kibot_pcb_svg": null,
+      "kibot_sch_svg": null,
       "pro": "KiCad/bunny-side-white-floral/bunny-side-white-floral.kicad_pro",
       "sch": "KiCad/bunny-side-white-floral/bunny-side-white-floral.kicad_sch",
       "pcb": "KiCad/bunny-side-white-floral/bunny-side-white-floral.kicad_pcb",
@@ -775,7 +791,11 @@
     "svg_kb": 729.5,
     "kicad": {
       "preview": "KiCad/previews/bunny-side-white-geometric.png",
+      "preview_source": "KiCad PCB preview",
       "preview_kb": 482.9,
+      "kibot_bottom": null,
+      "kibot_pcb_svg": null,
+      "kibot_sch_svg": null,
       "pro": "KiCad/bunny-side-white-geometric/bunny-side-white-geometric.kicad_pro",
       "sch": "KiCad/bunny-side-white-geometric/bunny-side-white-geometric.kicad_sch",
       "pcb": "KiCad/bunny-side-white-geometric/bunny-side-white-geometric.kicad_pcb",
@@ -865,7 +885,11 @@
     "svg_kb": 966.9,
     "kicad": {
       "preview": "KiCad/previews/bunny-side-yellow-chicks.png",
+      "preview_source": "KiCad PCB preview",
       "preview_kb": 483.1,
+      "kibot_bottom": null,
+      "kibot_pcb_svg": null,
+      "kibot_sch_svg": null,
       "pro": "KiCad/bunny-side-yellow-chicks/bunny-side-yellow-chicks.kicad_pro",
       "sch": "KiCad/bunny-side-yellow-chicks/bunny-side-yellow-chicks.kicad_sch",
       "pcb": "KiCad/bunny-side-yellow-chicks/bunny-side-yellow-chicks.kicad_pcb",
@@ -1024,9 +1048,14 @@
       if (b.kicad && b.kicad.preview) {
         const pKicad = document.createElement("div");
         pKicad.className = "panel";
+        const extraLinks = [
+          b.kicad.kibot_bottom ? `<a class="btn-link" href="${b.kicad.kibot_bottom}" target="_blank" rel="noopener">Bottom 3D</a>` : "",
+          b.kicad.kibot_pcb_svg ? `<a class="btn-link" href="${b.kicad.kibot_pcb_svg}" download>KiCad PCB SVG</a>` : "",
+          b.kicad.kibot_sch_svg ? `<a class="btn-link" href="${b.kicad.kibot_sch_svg}" download>Sch SVG</a>` : "",
+        ].filter(Boolean).join("");
         pKicad.innerHTML = `
           <div class="panel-head">
-            <span class="panel-title">KiCad PCB Render</span>
+            <span class="panel-title">${b.kicad.preview_source || "KiCad PCB Render"}</span>
             <div class="panel-actions">
               <span style="color:var(--muted)">${b.kicad.pcb_kb} KB</span>
               <a class="btn-link" href="${b.kicad.pcb}" download>.kicad_pcb</a>
@@ -1039,10 +1068,11 @@
             <a class="btn-link" href="${b.kicad.pro}" download>.kicad_pro</a>
             <a class="btn-link" href="${b.kicad.sch}" download>.kicad_sch</a>
             <a class="btn-link" href="${b.kicad.pcb}" download>.kicad_pcb</a>
+            ${extraLinks}
           </div>
         `;
         pKicad.querySelector(".stage").addEventListener("click", () => {
-          openLightbox(b.kicad.preview, `${b.title} — Rendered KiCad PCB (${b.kicad.pcb})`, "bg-dark");
+          openLightbox(b.kicad.preview, `${b.title} — ${b.kicad.preview_source || "KiCad PCB Render"} (${b.kicad.pcb})`, "bg-dark");
         });
         compare.appendChild(pKicad);
       }

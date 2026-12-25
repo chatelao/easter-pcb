@@ -1,4 +1,4 @@
-name: Render KiCad Bunnies & Deploy Pages
+name: Render KiCad Bunnies with KiBot & Deploy Pages
 
 on:
   push:
@@ -15,8 +15,42 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  render-and-deploy-pages:
-    name: Render KiCad Previews & Deploy GitHub Pages
+  kibot-render:
+    name: Render Bunnies with KiBot (Real KiCad 8)
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/inti-cmnb/kicad8_auto_full:latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Run KiBot on each bunny PCB & schematic
+        run: |
+          mkdir -p KiCad/kibot-renders
+          for dir in KiCad/bunny-*; do
+            name="$(basename "$dir")"
+            out="KiCad/kibot-renders/$name"
+            mkdir -p "$out"
+            echo "=== Running KiBot for $name ==="
+            kibot -c KiBot/bunny.kibot.yaml \
+              -b "$dir/$name.kicad_pcb" \
+              -e "$dir/$name.kicad_sch" \
+              -d "$out"
+            ls -lh "$out"
+          done
+
+      - name: Upload KiBot renders artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kibot-kicad-renders
+          path: KiCad/kibot-renders/
+
+  deploy-pages:
+    name: Build & Deploy GitHub Pages
+    needs: kibot-render
+    if: always()
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -24,30 +58,23 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Download KiBot renders artifact
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: kibot-kicad-renders
+          path: KiCad/kibot-renders/
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      - name: Install rendering dependencies
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq libcairo2 libpango-1.0-0 libgdk-pixbuf2.0-0
-          python -m pip install --upgrade pip -q
-          pip install -q cairosvg
-
-      - name: Validate KiCad projects & render each bunny preview
-        run: python scripts/render_kicad_previews.py
-
-      - name: Rebuild GitHub Pages gallery
+      - name: Rebuild GitHub Pages gallery with KiBot renders
         run: python scripts/build_pages.py
-
-      - name: Upload rendered KiCad bunny previews artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: kicad-bunny-previews
-          path: KiCad/previews/
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
@@ -60,36 +87,3 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
-
-  kicad-cli-verify:
-    name: KiCad 8 CLI Export Verification
-    runs-on: ubuntu-latest
-    container:
-      image: kicad/kicad:8.0
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Export each bunny PCB & schematic with kicad-cli
-        run: |
-          mkdir -p kicad-cli-exports
-          for dir in KiCad/bunny-*; do
-            name="$(basename "$dir")"
-            echo "=== Exporting $name ==="
-            kicad-cli sch export svg \
-              --output "kicad-cli-exports/$name" \
-              "$dir/$name.kicad_sch"
-            kicad-cli pcb export svg \
-              --layers "Edge.Cuts,F.Cu,F.Mask,F.SilkS,B.SilkS" \
-              --exclude-drawing-sheet \
-              --page-size-mode 2 \
-              --output "kicad-cli-exports/$name/${name}.svg" \
-              "$dir/$name.kicad_pcb"
-          done
-          ls -lh kicad-cli-exports/*/
-
-      - name: Upload kicad-cli SVG exports artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: kicad-cli-svg-exports
-          path: kicad-cli-exports/

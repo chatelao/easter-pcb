@@ -55,11 +55,20 @@ def collect_data() -> list[dict]:
                 })
         kicad_dir = f"KiCad/{name}"
         kicad_preview = f"KiCad/previews/{name}.png"
+        kibot_dir = f"KiCad/kibot-renders/{name}"
+        kibot_top = f"{kibot_dir}/{name}-top.png"
+        kibot_bottom = f"{kibot_dir}/{name}-bottom.png"
+        kibot_pcb_svg = f"{kibot_dir}/{name}-pcb.svg"
+        kibot_sch_svg = f"{kibot_dir}/{name}-sch.svg"
         kicad_info = None
         if os.path.exists(f"{kicad_dir}/{name}.kicad_pcb"):
             kicad_info = {
-                "preview": kicad_preview if os.path.exists(kicad_preview) else None,
-                "preview_kb": round(os.path.getsize(kicad_preview) / 1024, 1) if os.path.exists(kicad_preview) else None,
+                "preview": kibot_top if os.path.exists(kibot_top) else (kicad_preview if os.path.exists(kicad_preview) else None),
+                "preview_source": "KiBot (real KiCad)" if os.path.exists(kibot_top) else "KiCad PCB preview",
+                "preview_kb": round(os.path.getsize(kibot_top) / 1024, 1) if os.path.exists(kibot_top) else (round(os.path.getsize(kicad_preview) / 1024, 1) if os.path.exists(kicad_preview) else None),
+                "kibot_bottom": kibot_bottom if os.path.exists(kibot_bottom) else None,
+                "kibot_pcb_svg": kibot_pcb_svg if os.path.exists(kibot_pcb_svg) else None,
+                "kibot_sch_svg": kibot_sch_svg if os.path.exists(kibot_sch_svg) else None,
                 "pro": f"{kicad_dir}/{name}.kicad_pro",
                 "sch": f"{kicad_dir}/{name}.kicad_sch",
                 "pcb": f"{kicad_dir}/{name}.kicad_pcb",
@@ -680,9 +689,14 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       if (b.kicad && b.kicad.preview) {
         const pKicad = document.createElement("div");
         pKicad.className = "panel";
+        const extraLinks = [
+          b.kicad.kibot_bottom ? `<a class="btn-link" href="${b.kicad.kibot_bottom}" target="_blank" rel="noopener">Bottom 3D</a>` : "",
+          b.kicad.kibot_pcb_svg ? `<a class="btn-link" href="${b.kicad.kibot_pcb_svg}" download>KiCad PCB SVG</a>` : "",
+          b.kicad.kibot_sch_svg ? `<a class="btn-link" href="${b.kicad.kibot_sch_svg}" download>Sch SVG</a>` : "",
+        ].filter(Boolean).join("");
         pKicad.innerHTML = `
           <div class="panel-head">
-            <span class="panel-title">KiCad PCB Render</span>
+            <span class="panel-title">${b.kicad.preview_source || "KiCad PCB Render"}</span>
             <div class="panel-actions">
               <span style="color:var(--muted)">${b.kicad.pcb_kb} KB</span>
               <a class="btn-link" href="${b.kicad.pcb}" download>.kicad_pcb</a>
@@ -695,10 +709,11 @@ HTML_TEMPLATE = """<!DOCTYPE html>
             <a class="btn-link" href="${b.kicad.pro}" download>.kicad_pro</a>
             <a class="btn-link" href="${b.kicad.sch}" download>.kicad_sch</a>
             <a class="btn-link" href="${b.kicad.pcb}" download>.kicad_pcb</a>
+            ${extraLinks}
           </div>
         `;
         pKicad.querySelector(".stage").addEventListener("click", () => {
-          openLightbox(b.kicad.preview, `${b.title} — Rendered KiCad PCB (${b.kicad.pcb})`, "bg-dark");
+          openLightbox(b.kicad.preview, `${b.title} — ${b.kicad.preview_source || "KiCad PCB Render"} (${b.kicad.pcb})`, "bg-dark");
         });
         compare.appendChild(pKicad);
       }

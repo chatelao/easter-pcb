@@ -1,0 +1,58 @@
+kibot:
+  version: 1
+
+global:
+  out_dir: .
+
+outputs:
+  - name: render_top_png
+    comment: "Real KiCad 3D top render (orthographic)"
+    type: render_3d
+    dir: .
+    options:
+      output: "%f-top.png"
+      view: top
+      orthographic: true
+      width: 900
+      height: 1200
+      auto_crop: true
+      ray_tracing: false
+      no_virtual: true
+      background1: "26 32 38"
+      background2: "26 32 38"
+
+  - name: render_bottom_png
+    comment: "Real KiCad 3D bottom render (orthographic)"
+    type: render_3d
+    dir: .
+    options:
+      output: "%f-bottom.png"
+      view: bottom
+      orthographic: true
+      width: 900
+      height: 1200
+      auto_crop: true
+      ray_tracing: false
+      no_virtual: true
+      background1: "26 32 38"
+      background2: "26 32 38"
+
+  - name: sch_svg
+    comment: "Real KiCad schematic SVG export"
+    type: svg_sch_print
+    dir: .
+    options:
+      output: "%f-sch.svg"
+
+  - name: pcb_svg
+    comment: "Real KiCad PCB SVG export"
+    type: svg_pcb_print
+    dir: .
+    options:
+      output: "%f-pcb.svg"
+    layers:
+      - layer: F.Cu
+      - layer: F.Mask
+      - layer: F.SilkS
+      - layer: B.SilkS
+      - layer: Edge.Cuts
