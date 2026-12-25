@@ -5,34 +5,34 @@ import re
 
 PALETTES = {
     "bunny-front-black-gold": {
-        "mask": "#1a1a1d", "mask_name": "Black",
-        "silk": "#e9ecee", "silk_name": "White",
-        "copper": "#d4b26a", "board": "#332b16",
+        "mask": "#18181b", "mask_name": "Black",
+        "silk": "#e4e7ea", "silk_name": "White",
+        "copper": "#a87c24", "board": "#332b16",
     },
     "bunny-front-white-gold": {
-        "mask": "#f2f4f5", "mask_name": "White",
-        "silk": "#2b2b2e", "silk_name": "Black",
-        "copper": "#c8a855", "board": "#c9b35d",
+        "mask": "#d8dce0", "mask_name": "White",
+        "silk": "#1e1e22", "silk_name": "Black",
+        "copper": "#9e7320", "board": "#a88d3a",
     },
     "bunny-side-purple-gold": {
-        "mask": "#5b2a78", "mask_name": "Purple",
-        "silk": "#edeef5", "silk_name": "White",
-        "copper": "#d8be75", "board": "#3d1a52",
+        "mask": "#421c5c", "mask_name": "Purple",
+        "silk": "#e6e8f0", "silk_name": "White",
+        "copper": "#b08428", "board": "#2c113d",
     },
     "bunny-side-white-floral": {
-        "mask": "#f3f4f2", "mask_name": "White",
-        "silk": "#2b2b2e", "silk_name": "Black",
-        "copper": "#c8aa60", "board": "#b8a458",
+        "mask": "#d8dbd6", "mask_name": "White",
+        "silk": "#1e1e22", "silk_name": "Black",
+        "copper": "#9a7020", "board": "#8e7634",
     },
     "bunny-side-white-geometric": {
-        "mask": "#f3f4f2", "mask_name": "White",
-        "silk": "#2b2b2e", "silk_name": "Black",
-        "copper": "#c9aa5e", "board": "#b8a458",
+        "mask": "#d8dbd6", "mask_name": "White",
+        "silk": "#1e1e22", "silk_name": "Black",
+        "copper": "#9a7020", "board": "#8e7634",
     },
     "bunny-side-yellow-chicks": {
-        "mask": "#eab626", "mask_name": "Yellow",
-        "silk": "#2c2418", "silk_name": "Black",
-        "copper": "#dcc996", "board": "#c9b560",
+        "mask": "#c99612", "mask_name": "Yellow",
+        "silk": "#221a10", "silk_name": "Black",
+        "copper": "#b09040", "board": "#a48636",
     },
 }
 

@@ -18,9 +18,9 @@ outputs:
       auto_crop: true
       ray_tracing: false
       no_virtual: true
-      solder_mask: "#1a1a1d"
-      silk: "#e9ecee"
-      copper: "#d4b26a"
+      solder_mask: "#18181b"
+      silk: "#e4e7ea"
+      copper: "#a87c24"
       board: "#332b16"
       background1: "#1a2026"
       background2: "#1a2026"
@@ -38,9 +38,9 @@ outputs:
       auto_crop: true
       ray_tracing: false
       no_virtual: true
-      solder_mask: "#1a1a1d"
-      silk: "#e9ecee"
-      copper: "#d4b26a"
+      solder_mask: "#18181b"
+      silk: "#e4e7ea"
+      copper: "#a87c24"
       board: "#332b16"
       background1: "#1a2026"
       background2: "#1a2026"

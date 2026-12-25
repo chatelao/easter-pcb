@@ -44,15 +44,15 @@
 
   (setup
     (stackup
-      (layer "F.SilkS" (type "Top Silk Screen") (color "#edeef5"))
+      (layer "F.SilkS" (type "Top Silk Screen") (color "#e6e8f0"))
       (layer "F.Paste" (type "Top Solder Paste"))
-      (layer "F.Mask" (type "Top Solder Mask") (thickness 0.01) (color "#5b2a78"))
+      (layer "F.Mask" (type "Top Solder Mask") (thickness 0.01) (color "#421c5c"))
       (layer "F.Cu" (type "copper") (thickness 0.035))
-      (layer "dielectric 1" (type "core") (thickness 1.51) (material "FR4") (epsilon_r 4.5) (loss_tangent 0.02) (color "#3d1a52"))
+      (layer "dielectric 1" (type "core") (thickness 1.51) (material "FR4") (epsilon_r 4.5) (loss_tangent 0.02) (color "#2c113d"))
       (layer "B.Cu" (type "copper") (thickness 0.035))
-      (layer "B.Mask" (type "Bottom Solder Mask") (thickness 0.01) (color "#5b2a78"))
+      (layer "B.Mask" (type "Bottom Solder Mask") (thickness 0.01) (color "#421c5c"))
       (layer "B.Paste" (type "Bottom Solder Paste"))
-      (layer "B.SilkS" (type "Bottom Silk Screen") (color "#edeef5"))
+      (layer "B.SilkS" (type "Bottom Silk Screen") (color "#e6e8f0"))
       (copper_finish "ENIG")
       (dielectric_constraints no)
     )

@@ -18,10 +18,10 @@ outputs:
       auto_crop: true
       ray_tracing: false
       no_virtual: true
-      solder_mask: "#eab626"
-      silk: "#2c2418"
-      copper: "#dcc996"
-      board: "#c9b560"
+      solder_mask: "#c99612"
+      silk: "#221a10"
+      copper: "#b09040"
+      board: "#a48636"
       background1: "#1a2026"
       background2: "#1a2026"
 
@@ -38,10 +38,10 @@ outputs:
       auto_crop: true
       ray_tracing: false
       no_virtual: true
-      solder_mask: "#eab626"
-      silk: "#2c2418"
-      copper: "#dcc996"
-      board: "#c9b560"
+      solder_mask: "#c99612"
+      silk: "#221a10"
+      copper: "#b09040"
+      board: "#a48636"
       background1: "#1a2026"
       background2: "#1a2026"
 
