@@ -36,7 +36,9 @@ jobs:
             out="KiCad/kibot-renders/$name"
             mkdir -p "$out"
             echo "=== Running KiBot for $name ==="
-            kibot -c KiBot/bunny.kibot.yaml \
+            cfg="KiBot/$name.kibot.yaml"
+            if [ ! -f "$cfg" ]; then cfg="KiBot/bunny.kibot.yaml"; fi
+            kibot -c "$cfg" \
               -b "$dir/$name.kicad_pcb" \
               -e "$dir/$name.kicad_sch" \
               -d "$out"
