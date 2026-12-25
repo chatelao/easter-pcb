@@ -168,11 +168,11 @@
 
     .compare-grid {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 18px;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
     }
 
-    @media (max-width: 1024px) {
+    @media (max-width: 1180px) {
       .compare-grid { grid-template-columns: 1fr 1fr; }
     }
     @media (max-width: 680px) {
@@ -456,11 +456,12 @@
             <span class="stat-badge"><strong id="stat-bunnies">0</strong> PCB Designs</span>
             <span class="stat-badge"><strong id="stat-svgs">0</strong> Multilayer SVGs</span>
             <span class="stat-badge"><strong id="stat-parts">0</strong> Decomposed Layer Parts</span>
+            <span class="stat-badge"><strong id="stat-kicad">0</strong> KiCad Projects</span>
           </div>
           <h1>Easter PCB Bunnies</h1>
           <p class="subtitle">
             Interactive gallery comparing each original Easter bunny PCB image with its vectorized multilayer SVG,
-            live layer stack composer, and every independently exported SVG layer part.
+            rendered KiCad PCB preview, live layer stack composer, and every independently exported SVG layer part.
           </p>
         </div>
         <a class="repo-link" href="https://github.com/chatelao/easter-pcb" target="_blank" rel="noopener">
@@ -502,6 +503,14 @@
     "image_kb": 689.6,
     "svg": "SVG/bunny-front-black-gold.svg",
     "svg_kb": 556.6,
+    "kicad": {
+      "preview": "KiCad/previews/bunny-front-black-gold.png",
+      "preview_kb": 370.1,
+      "pro": "KiCad/bunny-front-black-gold/bunny-front-black-gold.kicad_pro",
+      "sch": "KiCad/bunny-front-black-gold/bunny-front-black-gold.kicad_sch",
+      "pcb": "KiCad/bunny-front-black-gold/bunny-front-black-gold.kicad_pcb",
+      "pcb_kb": 895.2
+    },
     "layers": [
       {
         "id": "soldermask-black",
@@ -548,6 +557,14 @@
     "image_kb": 1109.3,
     "svg": "SVG/bunny-front-white-gold.svg",
     "svg_kb": 1064.5,
+    "kicad": {
+      "preview": "KiCad/previews/bunny-front-white-gold.png",
+      "preview_kb": 456.9,
+      "pro": "KiCad/bunny-front-white-gold/bunny-front-white-gold.kicad_pro",
+      "sch": "KiCad/bunny-front-white-gold/bunny-front-white-gold.kicad_sch",
+      "pcb": "KiCad/bunny-front-white-gold/bunny-front-white-gold.kicad_pcb",
+      "pcb_kb": 1347.4
+    },
     "layers": [
       {
         "id": "soldermask-white",
@@ -603,6 +620,14 @@
     "image_kb": 704.4,
     "svg": "SVG/bunny-side-purple-gold.svg",
     "svg_kb": 1056.5,
+    "kicad": {
+      "preview": "KiCad/previews/bunny-side-purple-gold.png",
+      "preview_kb": 414.9,
+      "pro": "KiCad/bunny-side-purple-gold/bunny-side-purple-gold.kicad_pro",
+      "sch": "KiCad/bunny-side-purple-gold/bunny-side-purple-gold.kicad_sch",
+      "pcb": "KiCad/bunny-side-purple-gold/bunny-side-purple-gold.kicad_pcb",
+      "pcb_kb": 1409.9
+    },
     "layers": [
       {
         "id": "soldermask-purple",
@@ -658,6 +683,14 @@
     "image_kb": 1031.8,
     "svg": "SVG/bunny-side-white-floral.svg",
     "svg_kb": 731.4,
+    "kicad": {
+      "preview": "KiCad/previews/bunny-side-white-floral.png",
+      "preview_kb": 421.5,
+      "pro": "KiCad/bunny-side-white-floral/bunny-side-white-floral.kicad_pro",
+      "sch": "KiCad/bunny-side-white-floral/bunny-side-white-floral.kicad_sch",
+      "pcb": "KiCad/bunny-side-white-floral/bunny-side-white-floral.kicad_pcb",
+      "pcb_kb": 947.8
+    },
     "layers": [
       {
         "id": "soldermask-white",
@@ -740,6 +773,14 @@
     "image_kb": 1100.8,
     "svg": "SVG/bunny-side-white-geometric.svg",
     "svg_kb": 729.5,
+    "kicad": {
+      "preview": "KiCad/previews/bunny-side-white-geometric.png",
+      "preview_kb": 482.9,
+      "pro": "KiCad/bunny-side-white-geometric/bunny-side-white-geometric.kicad_pro",
+      "sch": "KiCad/bunny-side-white-geometric/bunny-side-white-geometric.kicad_sch",
+      "pcb": "KiCad/bunny-side-white-geometric/bunny-side-white-geometric.kicad_pcb",
+      "pcb_kb": 1051.6
+    },
     "layers": [
       {
         "id": "soldermask-white",
@@ -822,6 +863,14 @@
     "image_kb": 632.5,
     "svg": "SVG/bunny-side-yellow-chicks.svg",
     "svg_kb": 966.9,
+    "kicad": {
+      "preview": "KiCad/previews/bunny-side-yellow-chicks.png",
+      "preview_kb": 483.1,
+      "pro": "KiCad/bunny-side-yellow-chicks/bunny-side-yellow-chicks.kicad_pro",
+      "sch": "KiCad/bunny-side-yellow-chicks/bunny-side-yellow-chicks.kicad_sch",
+      "pcb": "KiCad/bunny-side-yellow-chicks/bunny-side-yellow-chicks.kicad_pcb",
+      "pcb_kb": 1364.0
+    },
     "layers": [
       {
         "id": "soldermask-yellow",
@@ -873,9 +922,11 @@
 ];
 
     const totalParts = BUNNIES.reduce((sum, b) => sum + b.layers.length, 0);
+    const totalKicad = BUNNIES.filter((b) => b.kicad).length;
     document.getElementById("stat-bunnies").textContent = BUNNIES.length;
     document.getElementById("stat-svgs").textContent = BUNNIES.length;
     document.getElementById("stat-parts").textContent = totalParts;
+    document.getElementById("stat-kicad").textContent = totalKicad;
 
     const nav = document.getElementById("bunny-nav");
     const gallery = document.getElementById("gallery");
@@ -969,7 +1020,34 @@
       });
       compare.appendChild(pSvg);
 
-      // Panel 3: Interactive Layer Stack Composer
+      // Panel 3: Rendered KiCad PCB
+      if (b.kicad && b.kicad.preview) {
+        const pKicad = document.createElement("div");
+        pKicad.className = "panel";
+        pKicad.innerHTML = `
+          <div class="panel-head">
+            <span class="panel-title">KiCad PCB Render</span>
+            <div class="panel-actions">
+              <span style="color:var(--muted)">${b.kicad.pcb_kb} KB</span>
+              <a class="btn-link" href="${b.kicad.pcb}" download>.kicad_pcb</a>
+            </div>
+          </div>
+          <div class="stage bg-photo">
+            <img loading="lazy" src="${b.kicad.preview}" alt="${b.title} rendered KiCad PCB" />
+          </div>
+          <div class="composer-controls">
+            <a class="btn-link" href="${b.kicad.pro}" download>.kicad_pro</a>
+            <a class="btn-link" href="${b.kicad.sch}" download>.kicad_sch</a>
+            <a class="btn-link" href="${b.kicad.pcb}" download>.kicad_pcb</a>
+          </div>
+        `;
+        pKicad.querySelector(".stage").addEventListener("click", () => {
+          openLightbox(b.kicad.preview, `${b.title} — Rendered KiCad PCB (${b.kicad.pcb})`, "bg-dark");
+        });
+        compare.appendChild(pKicad);
+      }
+
+      // Panel 4: Interactive Layer Stack Composer
       const pComp = document.createElement("div");
       pComp.className = "panel";
       pComp.innerHTML = `

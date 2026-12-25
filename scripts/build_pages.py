@@ -53,6 +53,18 @@ def collect_data() -> list[dict]:
                     "light": is_light_hex(color),
                     "kb": round(os.path.getsize(lpath) / 1024, 1),
                 })
+        kicad_dir = f"KiCad/{name}"
+        kicad_preview = f"KiCad/previews/{name}.png"
+        kicad_info = None
+        if os.path.exists(f"{kicad_dir}/{name}.kicad_pcb"):
+            kicad_info = {
+                "preview": kicad_preview if os.path.exists(kicad_preview) else None,
+                "preview_kb": round(os.path.getsize(kicad_preview) / 1024, 1) if os.path.exists(kicad_preview) else None,
+                "pro": f"{kicad_dir}/{name}.kicad_pro",
+                "sch": f"{kicad_dir}/{name}.kicad_sch",
+                "pcb": f"{kicad_dir}/{name}.kicad_pcb",
+                "pcb_kb": round(os.path.getsize(f"{kicad_dir}/{name}.kicad_pcb") / 1024, 1),
+            }
         data.append({
             "name": name,
             "title": name.replace("bunny-", "").replace("-", " ").title(),
@@ -60,6 +72,7 @@ def collect_data() -> list[dict]:
             "image_kb": round(os.path.getsize(img) / 1024, 1),
             "svg": svg,
             "svg_kb": round(os.path.getsize(svg) / 1024, 1),
+            "kicad": kicad_info,
             "layers": layers,
         })
     return data
@@ -235,11 +248,11 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
     .compare-grid {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 18px;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
     }
 
-    @media (max-width: 1024px) {
+    @media (max-width: 1180px) {
       .compare-grid { grid-template-columns: 1fr 1fr; }
     }
     @media (max-width: 680px) {
@@ -523,11 +536,12 @@ HTML_TEMPLATE = """<!DOCTYPE html>
             <span class="stat-badge"><strong id="stat-bunnies">0</strong> PCB Designs</span>
             <span class="stat-badge"><strong id="stat-svgs">0</strong> Multilayer SVGs</span>
             <span class="stat-badge"><strong id="stat-parts">0</strong> Decomposed Layer Parts</span>
+            <span class="stat-badge"><strong id="stat-kicad">0</strong> KiCad Projects</span>
           </div>
           <h1>Easter PCB Bunnies</h1>
           <p class="subtitle">
             Interactive gallery comparing each original Easter bunny PCB image with its vectorized multilayer SVG,
-            live layer stack composer, and every independently exported SVG layer part.
+            rendered KiCad PCB preview, live layer stack composer, and every independently exported SVG layer part.
           </p>
         </div>
         <a class="repo-link" href="https://github.com/chatelao/easter-pcb" target="_blank" rel="noopener">
@@ -564,9 +578,11 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     const BUNNIES = __BUNNIES_JSON__;
 
     const totalParts = BUNNIES.reduce((sum, b) => sum + b.layers.length, 0);
+    const totalKicad = BUNNIES.filter((b) => b.kicad).length;
     document.getElementById("stat-bunnies").textContent = BUNNIES.length;
     document.getElementById("stat-svgs").textContent = BUNNIES.length;
     document.getElementById("stat-parts").textContent = totalParts;
+    document.getElementById("stat-kicad").textContent = totalKicad;
 
     const nav = document.getElementById("bunny-nav");
     const gallery = document.getElementById("gallery");
@@ -660,7 +676,34 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       });
       compare.appendChild(pSvg);
 
-      // Panel 3: Interactive Layer Stack Composer
+      // Panel 3: Rendered KiCad PCB
+      if (b.kicad && b.kicad.preview) {
+        const pKicad = document.createElement("div");
+        pKicad.className = "panel";
+        pKicad.innerHTML = `
+          <div class="panel-head">
+            <span class="panel-title">KiCad PCB Render</span>
+            <div class="panel-actions">
+              <span style="color:var(--muted)">${b.kicad.pcb_kb} KB</span>
+              <a class="btn-link" href="${b.kicad.pcb}" download>.kicad_pcb</a>
+            </div>
+          </div>
+          <div class="stage bg-photo">
+            <img loading="lazy" src="${b.kicad.preview}" alt="${b.title} rendered KiCad PCB" />
+          </div>
+          <div class="composer-controls">
+            <a class="btn-link" href="${b.kicad.pro}" download>.kicad_pro</a>
+            <a class="btn-link" href="${b.kicad.sch}" download>.kicad_sch</a>
+            <a class="btn-link" href="${b.kicad.pcb}" download>.kicad_pcb</a>
+          </div>
+        `;
+        pKicad.querySelector(".stage").addEventListener("click", () => {
+          openLightbox(b.kicad.preview, `${b.title} — Rendered KiCad PCB (${b.kicad.pcb})`, "bg-dark");
+        });
+        compare.appendChild(pKicad);
+      }
+
+      // Panel 4: Interactive Layer Stack Composer
       const pComp = document.createElement("div");
       pComp.className = "panel";
       pComp.innerHTML = `

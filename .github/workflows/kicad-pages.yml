@@ -1,0 +1,95 @@
+name: Render KiCad Bunnies & Deploy Pages
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: true
+
+jobs:
+  render-and-deploy-pages:
+    name: Render KiCad Previews & Deploy GitHub Pages
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install rendering dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libcairo2 libpango-1.0-0 libgdk-pixbuf2.0-0
+          python -m pip install --upgrade pip -q
+          pip install -q cairosvg
+
+      - name: Validate KiCad projects & render each bunny preview
+        run: python scripts/render_kicad_previews.py
+
+      - name: Rebuild GitHub Pages gallery
+        run: python scripts/build_pages.py
+
+      - name: Upload rendered KiCad bunny previews artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kicad-bunny-previews
+          path: KiCad/previews/
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages site artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "."
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  kicad-cli-verify:
+    name: KiCad 8 CLI Export Verification
+    runs-on: ubuntu-latest
+    container:
+      image: kicad/kicad:8.0
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Export each bunny PCB & schematic with kicad-cli
+        run: |
+          mkdir -p kicad-cli-exports
+          for dir in KiCad/bunny-*; do
+            name="$(basename "$dir")"
+            echo "=== Exporting $name ==="
+            kicad-cli sch export svg \
+              --output "kicad-cli-exports/$name" \
+              "$dir/$name.kicad_sch"
+            kicad-cli pcb export svg \
+              --layers "Edge.Cuts,F.Cu,F.Mask,F.SilkS,B.SilkS" \
+              --exclude-drawing-sheet \
+              --page-size-mode 2 \
+              --output "kicad-cli-exports/$name/${name}.svg" \
+              "$dir/$name.kicad_pcb"
+          done
+          ls -lh kicad-cli-exports/*/
+
+      - name: Upload kicad-cli SVG exports artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kicad-cli-svg-exports
+          path: kicad-cli-exports/

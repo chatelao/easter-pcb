@@ -1,0 +1,36 @@
+{
+  "board": {
+    "design_settings": {
+      "defaults": {
+        "board_outline_line_width": 0.15,
+        "silk_line_width": 0.12
+      }
+    },
+    "layer_presets": []
+  },
+  "meta": {
+    "filename": "bunny-side-yellow-chicks.kicad_pro",
+    "version": 1
+  },
+  "net_settings": {
+    "classes": [
+      {
+        "name": "Default",
+        "clearance": 0.2,
+        "track_width": 0.25,
+        "via_diameter": 0.6,
+        "via_drill": 0.3
+      }
+    ]
+  },
+  "schematic": {
+    "drawing": {
+      "default_line_thickness": 6.0,
+      "default_text_size": 50.0
+    }
+  },
+  "text_variables": {
+    "PROJECT": "easter-pcb",
+    "BUNNY": "bunny-side-yellow-chicks"
+  }
+}
