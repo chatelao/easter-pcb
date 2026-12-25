@@ -21,10 +21,12 @@ jobs:
     container:
       image: ghcr.io/inti-cmnb/kicad8_auto_full:latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          ref: main
+      - name: Checkout repository (SHA-256)
+        run: |
+          rm -rf ./* ./.* 2>/dev/null || true
+          git clone --depth=1 --branch main "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" .
+          git config --global --add safe.directory "$PWD"
+          git log -1 --oneline
 
       - name: Run KiBot on each bunny PCB & schematic
         run: |
@@ -56,10 +58,11 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          ref: main
+      - name: Checkout repository (SHA-256)
+        run: |
+          rm -rf ./* ./.* 2>/dev/null || true
+          git clone --depth=1 --branch main "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" .
+          git log -1 --oneline
 
       - name: Download KiBot renders artifact
         uses: actions/download-artifact@v4
@@ -67,6 +70,9 @@ jobs:
         with:
           name: kibot-kicad-renders
           path: KiCad/kibot-renders/
+
+      - name: Show downloaded KiBot renders
+        run: ls -lh KiCad/kibot-renders/*/ 2>/dev/null || echo "No KiBot renders found"
 
       - name: Set up Python
         uses: actions/setup-python@v5
