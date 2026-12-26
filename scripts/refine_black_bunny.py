@@ -203,6 +203,13 @@ def main() -> None:
     # Prevent overlap where white might have closed onto gold
     white_mask[gold_mask > 0] = 0
 
+    # 4b. Replace noisy auto-traced butterflies and flowers with crisp parametric Bezier shapes
+    from flowers_butterflies_black_bunny import apply_flowers_and_butterflies
+    apply_flowers_and_butterflies(gold_mask, white_mask, scale=2)
+    gold_mask = cv2.bitwise_and(gold_mask, fg2)
+    white_mask = cv2.bitwise_and(white_mask, fg2)
+    white_mask[gold_mask > 0] = 0
+
     # 5. Build razor-sharp parametric cubic-Bezier botanical ornaments for the buried
     #    copper-under-mask relief layer, safely clipped away from gold/white artwork.
     from buried_ornaments_black_bunny import build_buried_ornaments_mask
