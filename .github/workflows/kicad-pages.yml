@@ -81,6 +81,11 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Composite multicolor silkscreen onto KiBot renders
+        run: |
+          pip install --quiet pillow
+          python scripts/composite_kibot_silkscreen.py KiCad/kibot-renders
+
       - name: Rebuild GitHub Pages gallery with KiBot renders
         run: python scripts/build_pages.py
 
