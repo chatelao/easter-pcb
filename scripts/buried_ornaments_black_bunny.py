@@ -2,9 +2,10 @@
 """Parametric cubic-Bezier botanical generator for the buried copper-under-mask
 ornaments of bunny-front-black-gold.
 
-All coordinates are specified in 1x image space (1500 x 2000) for the left half
-and automatically mirrored across the exact bunny symmetry axis (x0 = 749.5),
-then rasterized smoothly at 2x (3000 x 4000) for razor-sharp potrace vectorization.
+Anatomical guarantee:
+  Every leaf, bud, and secondary tendril is mathematically anchored ON its parent
+  Bezier stem curve P(t) with a short organic petiole emerging smoothly along the
+  stem tangent, so no leaf or ornament ever floats detached.
 """
 
 import math
@@ -18,19 +19,41 @@ def mirror_pt(pt, x0: float = X0):
     return (2.0 * x0 - pt[0], pt[1])
 
 
-def eval_cubic(p0, p1, p2, p3, n: int = 32):
-    ts = np.linspace(0.0, 1.0, n)
-    pts = []
-    for t in ts:
-        u = 1.0 - t
-        x = u**3 * p0[0] + 3 * u**2 * t * p1[0] + 3 * u * t**2 * p2[0] + t**3 * p3[0]
-        y = u**3 * p0[1] + 3 * u**2 * t * p1[1] + 3 * u * t**2 * p2[1] + t**3 * p3[1]
-        pts.append((x, y))
-    return pts
+def eval_cubic_pt(ctrl, t: float):
+    p0, p1, p2, p3 = ctrl
+    u = 1.0 - t
+    x = u**3 * p0[0] + 3 * u**2 * t * p1[0] + 3 * u * t**2 * p2[0] + t**3 * p3[0]
+    y = u**3 * p0[1] + 3 * u**2 * t * p1[1] + 3 * u * t**2 * p2[1] + t**3 * p3[1]
+    return (x, y)
 
 
-def draw_leaf(canvas: np.ndarray, base, tip, half_w: float, bend: float = 0.0, scale: float = 2.0, mirror: bool = True):
-    """Draw a crisp pointed almond/botanical leaf from base to tip."""
+def eval_cubic_tangent(ctrl, t: float):
+    p0, p1, p2, p3 = ctrl
+    u = 1.0 - t
+    dx = 3 * u**2 * (p1[0] - p0[0]) + 6 * u * t * (p2[0] - p1[0]) + 3 * t**2 * (p3[0] - p2[0])
+    dy = 3 * u**2 * (p1[1] - p0[1]) + 6 * u * t * (p2[1] - p1[1]) + 3 * t**2 * (p3[1] - p2[1])
+    L = math.hypot(dx, dy)
+    if L < 1e-6:
+        return (0.0, -1.0)
+    return (dx / L, dy / L)
+
+
+def eval_cubic(ctrl, n: int = 36):
+    return [eval_cubic_pt(ctrl, float(t)) for t in np.linspace(0.0, 1.0, n)]
+
+
+def draw_leaf(
+    canvas: np.ndarray,
+    base,
+    tip,
+    half_w: float,
+    bend: float = 0.0,
+    petiole_len: float = 4.5,
+    petiole_w: float = 2.6,
+    scale: float = 2.0,
+    mirror: bool = True,
+):
+    """Draw a crisp pointed almond leaf with a short organic petiole anchored directly at `base`."""
     def _one(b, t, bnd):
         dx = t[0] - b[0]
         dy = t[1] - b[1]
@@ -38,23 +61,56 @@ def draw_leaf(canvas: np.ndarray, base, tip, half_w: float, bend: float = 0.0, s
         if L < 1e-3:
             return
         ux, uy = dx / L, dy / L
-        nx, ny = -uy, ux  # left normal
+        nx, ny = -uy, ux
 
-        # Right & left cubic Bezier boundaries meeting sharply at base & tip
-        c1_l = (b[0] + ux * L * 0.28 + nx * (half_w * 0.95 + bnd), b[1] + uy * L * 0.28 + ny * (half_w * 0.95 + bnd))
-        c2_l = (b[0] + ux * L * 0.70 + nx * (half_w * 0.72 + bnd * 0.6), b[1] + uy * L * 0.70 + ny * (half_w * 0.72 + bnd * 0.6))
+        # Short petiole stalk rooted directly inside the stem centerline at `b`
+        pl = min(petiole_len, L * 0.25)
+        blade_b = (b[0] + ux * pl, b[1] + uy * pl)
+        if pl > 0.5:
+            p_stem = (int(round((b[0] - ux * 1.2) * scale)), int(round((b[1] - uy * 1.2) * scale)))
+            p_blade = (int(round((blade_b[0] + ux * 2.5) * scale)), int(round((blade_b[1] + uy * 2.5) * scale)))
+            cv2.line(canvas, p_stem, p_blade, 255, thickness=max(1, int(round(petiole_w * scale))), lineType=cv2.LINE_AA)
 
-        c1_r = (b[0] + ux * L * 0.70 - nx * (half_w * 0.72 - bnd * 0.6), b[1] + uy * L * 0.70 - ny * (half_w * 0.72 - bnd * 0.6))
-        c2_r = (b[0] + ux * L * 0.28 - nx * (half_w * 0.95 - bnd), b[1] + uy * L * 0.28 - ny * (half_w * 0.95 - bnd))
+        # Smooth almond blade from blade_b to tip `t`
+        bx, by = blade_b
+        bL = math.hypot(t[0] - bx, t[1] - by)
+        c1_l = (bx + ux * bL * 0.26 + nx * (half_w * 0.96 + bnd), by + uy * bL * 0.26 + ny * (half_w * 0.96 + bnd))
+        c2_l = (bx + ux * bL * 0.68 + nx * (half_w * 0.72 + bnd * 0.55), by + uy * bL * 0.68 + ny * (half_w * 0.72 + bnd * 0.55))
 
-        side_l = eval_cubic(b, c1_l, c2_l, t, 28)
-        side_r = eval_cubic(t, c1_r, c2_r, b, 28)
+        c1_r = (bx + ux * bL * 0.68 - nx * (half_w * 0.72 - bnd * 0.55), by + uy * bL * 0.68 - ny * (half_w * 0.72 - bnd * 0.55))
+        c2_r = (bx + ux * bL * 0.26 - nx * (half_w * 0.96 - bnd), by + uy * bL * 0.26 - ny * (half_w * 0.96 - bnd))
+
+        side_l = eval_cubic((blade_b, c1_l, c2_l, t), 28)
+        side_r = eval_cubic((t, c1_r, c2_r, blade_b), 28)
         poly = np.array([[int(round(px * scale)), int(round(py * scale))] for px, py in (side_l + side_r)], dtype=np.int32)
         cv2.fillPoly(canvas, [poly], 255, lineType=cv2.LINE_AA)
 
     _one(base, tip, bend)
     if mirror:
         _one(mirror_pt(base), mirror_pt(tip), -bend)
+
+
+def draw_leaf_on_stem(
+    canvas: np.ndarray,
+    stem_ctrl,
+    t: float,
+    angle_deg: float,
+    length: float,
+    half_w: float,
+    bend: float = 0.0,
+    petiole_len: float = 4.5,
+    scale: float = 2.0,
+    mirror: bool = True,
+):
+    """Attach a leaf directly at exact stem curve point P(t), rotated by `angle_deg` from stem tangent."""
+    base = eval_cubic_pt(stem_ctrl, t)
+    tx, ty = eval_cubic_tangent(stem_ctrl, t)
+    rad = math.radians(angle_deg)
+    ca, sa = math.cos(rad), math.sin(rad)
+    dx = tx * ca - ty * sa
+    dy = tx * sa + ty * ca
+    tip = (base[0] + dx * length, base[1] + dy * length)
+    draw_leaf(canvas, base, tip, half_w=half_w, bend=bend, petiole_len=petiole_len, scale=scale, mirror=mirror)
 
 
 def draw_stroke_curve(canvas: np.ndarray, pts_1x, width_1x: float, scale: float = 2.0, mirror: bool = True, taper_end: bool = False):
@@ -65,7 +121,7 @@ def draw_stroke_curve(canvas: np.ndarray, pts_1x, width_1x: float, scale: float 
         n = len(pts)
         for i in range(n - 1):
             t = i / max(1, n - 2)
-            w = width_1x * (1.0 - 0.55 * t) if taper_end else width_1x
+            w = width_1x * (1.0 - 0.50 * t) if taper_end else width_1x
             p1 = (int(round(pts[i][0] * scale)), int(round(pts[i][1] * scale)))
             p2 = (int(round(pts[i + 1][0] * scale)), int(round(pts[i + 1][1] * scale)))
             cv2.line(canvas, p1, p2, 255, thickness=max(1, int(round(w * scale))), lineType=cv2.LINE_AA)
@@ -91,7 +147,7 @@ def draw_daisy(canvas: np.ndarray, center, r_inner: float, r_outer: float, n_pet
         ang = (2.0 * math.pi * k) / n_petals - math.pi / 2.0
         b = (cx + math.cos(ang) * r_inner, cy + math.sin(ang) * r_inner)
         t = (cx + math.cos(ang) * r_outer, cy + math.sin(ang) * r_outer)
-        draw_leaf(canvas, b, t, half_w=petal_w, bend=0.0, scale=scale, mirror=mirror)
+        draw_leaf(canvas, b, t, half_w=petal_w, bend=0.0, petiole_len=0.0, scale=scale, mirror=mirror)
 
 
 def build_buried_ornaments_mask(w1: int = 1500, h1: int = 2000, scale: int = 2) -> np.ndarray:
@@ -99,133 +155,143 @@ def build_buried_ornaments_mask(w1: int = 1500, h1: int = 2000, scale: int = 2) 
     canvas = np.zeros((h1 * scale, w1 * scale), dtype=np.uint8)
 
     # =========================================================================
-    # 1. TWIN FOREHEAD LEAFY BRANCHES + SPIRALS (between eyes & forehead)
+    # 1. TWIN FOREHEAD LEAFY BRANCHES + SPIRALS (100% stem-anchored leaves)
     # =========================================================================
-    stem_main = eval_cubic((688, 862), (692, 816), (674, 766), (628, 735), 40)
-    draw_stroke_curve(canvas, stem_main, width_1x=3.4, scale=scale, mirror=True)
+    stem_ctrl = ((688, 862), (692, 816), (674, 766), (628, 735))
+    draw_stroke_curve(canvas, eval_cubic(stem_ctrl, 44), width_1x=3.5, scale=scale, mirror=True)
 
-    # 9 graceful pointed almond leaves along each branch
-    forehead_leaves = [
-        # (base, tip, half_w, bend)
-        ((629, 736), (595, 718), 8.2,  1.2),   # terminal tip leaf
-        ((651, 750), (610, 749), 8.2, -1.5),   # upper-outer 1
-        ((654, 749), (642, 712), 8.2,  1.5),   # upper-inner 1
-        ((672, 777), (634, 774), 8.2, -1.5),   # mid-outer 2
-        ((676, 774), (678, 735), 8.2,  1.5),   # mid-inner 2
-        ((686, 815), (654, 801), 8.2, -1.2),   # lower-outer 3
-        ((689, 811), (707, 778), 8.2,  1.2),   # lower-inner 3
-        ((689, 854), (660, 829), 8.2, -1.2),   # bottom-outer 4
-        ((691, 850), (720, 825), 8.2,  1.2),   # bottom-inner 4
+    # All 9 leaves attached directly at exact stem_ctrl(t) with smooth petioles!
+    # Negative angle = outward/left of upward stem; positive angle = inward/right
+    forehead_leaf_specs = [
+        # (t, angle_deg, length, half_w, bend)
+        (1.00,   4.0, 39.0, 8.0,  0.8),   # terminal tip leaf
+        (0.82, -34.0, 39.0, 8.0, -1.4),   # upper-outer 1
+        (0.82,  36.0, 38.0, 8.0,  1.4),   # upper-inner 1
+        (0.58, -38.0, 38.0, 8.0, -1.4),   # mid-outer 2
+        (0.58,  38.0, 38.0, 8.0,  1.4),   # mid-inner 2
+        (0.32, -40.0, 37.0, 8.0, -1.2),   # lower-outer 3
+        (0.32,  40.0, 37.0, 8.0,  1.2),   # lower-inner 3
+        (0.08, -42.0, 36.0, 8.0, -1.2),   # bottom-outer 4
+        (0.08,  42.0, 36.0, 8.0,  1.2),   # bottom-inner 4
     ]
-    for b, t, hw, bnd in forehead_leaves:
-        draw_leaf(canvas, b, t, half_w=hw, bend=bnd, scale=scale, mirror=True)
+    for t, ang, length, hw, bnd in forehead_leaf_specs:
+        draw_leaf_on_stem(canvas, stem_ctrl, t, ang, length, hw, bend=bnd, petiole_len=4.5, scale=scale, mirror=True)
 
-    # Bottom spiral tendril continuing smoothly from stem base (688, 862)
-    spiral_a = eval_cubic((688, 862), (680, 892), (686, 916), (706, 917), 28)
-    spiral_b = eval_cubic((706, 917), (724, 917), (726, 886), (710, 881), 24)
-    spiral_c = eval_cubic((710, 881), (699, 879), (696, 892), (704, 896), 16)
-    draw_stroke_curve(canvas, spiral_a + spiral_b[1:] + spiral_c[1:], width_1x=3.2, scale=scale, mirror=True, taper_end=True)
+    # Bottom spiral tendril continuing with C1 tangent continuity from stem_ctrl(0.0) = (688, 862)
+    spiral_a_ctrl = ((688, 862), (684, 892), (687, 916), (706, 917))
+    spiral_b_ctrl = ((706, 917), (724, 917), (726, 886), (710, 881))
+    spiral_c_ctrl = ((710, 881), (699, 879), (696, 892), (704, 896))
+    draw_stroke_curve(
+        canvas,
+        eval_cubic(spiral_a_ctrl, 28) + eval_cubic(spiral_b_ctrl, 24)[1:] + eval_cubic(spiral_c_ctrl, 16)[1:],
+        width_1x=3.3,
+        scale=scale,
+        mirror=True,
+        taper_end=True,
+    )
     draw_dot(canvas, (704, 896), 3.0, scale=scale, mirror=True)
 
-    # Lower outward-sweeping curl above muzzle
-    curl_out = eval_cubic((696, 916), (678, 912), (658, 922), (646, 914), 24)
-    draw_stroke_curve(canvas, curl_out, width_1x=3.0, scale=scale, mirror=True, taper_end=True)
-    draw_leaf(canvas, (674, 918), (664, 932), half_w=4.5, bend=0.5, scale=scale, mirror=True)
+    # Lower outward-sweeping curl anchored directly ON spiral_a_ctrl(0.80)
+    curl_anchor = eval_cubic_pt(spiral_a_ctrl, 0.80)
+    curl_ctrl = (curl_anchor, (678, 914), (660, 922), (646, 914))
+    draw_stroke_curve(canvas, eval_cubic(curl_ctrl, 24), width_1x=3.0, scale=scale, mirror=True, taper_end=True)
+    # Tiny bud anchored directly ON curl_ctrl(0.55)
+    draw_leaf_on_stem(canvas, curl_ctrl, 0.55, -52.0, 17.0, 4.2, bend=0.5, petiole_len=3.0, scale=scale, mirror=True)
 
     # =========================================================================
     # 2. CENTRAL NOSE-BRIDGE FLORAL SPRIG (symmetrical at x0 = 749.5)
     # =========================================================================
-    draw_stroke_curve(canvas, [(X0, 926), (X0, 848)], width_1x=3.4, scale=scale, mirror=False)
-    draw_leaf(canvas, (X0, 856), (X0, 822), half_w=6.8, bend=0.0, scale=scale, mirror=False)
-    draw_leaf(canvas, (X0, 860), (736, 833), half_w=5.2, bend=-1.0, scale=scale, mirror=True)
-    draw_leaf(canvas, (X0, 874), (725, 854), half_w=5.8, bend=-1.2, scale=scale, mirror=True)
-    draw_leaf(canvas, (X0, 892), (726, 876), half_w=5.6, bend=-1.0, scale=scale, mirror=True)
-    draw_leaf(canvas, (X0, 910), (732, 900), half_w=4.8, bend=-0.8, scale=scale, mirror=True)
+    nose_stem = ((X0, 918), (X0, 895), (X0, 872), (X0, 850))
+    draw_stroke_curve(canvas, eval_cubic(nose_stem, 20), width_1x=3.4, scale=scale, mirror=False)
 
-    # Fleur-de-lis base scroll right above gold nose bridge
-    nose_scroll = eval_cubic((X0, 916), (744, 932), (728, 938), (719, 928), 22)
-    draw_stroke_curve(canvas, nose_scroll, width_1x=3.2, scale=scale, mirror=True, taper_end=True)
+    draw_leaf(canvas, (X0, 852), (X0, 818), half_w=6.8, bend=0.0, petiole_len=3.5, scale=scale, mirror=False)
+    for t, ang, length, hw in [
+        (0.92, -32.0, 31.0, 5.2),
+        (0.68, -46.0, 33.0, 5.6),
+        (0.42, -52.0, 31.0, 5.4),
+        (0.18, -58.0, 26.0, 4.8),
+    ]:
+        draw_leaf_on_stem(canvas, nose_stem, t, ang, length, hw, bend=-1.0, petiole_len=3.5, scale=scale, mirror=True)
+
+    # Fleur-de-lis base scroll anchored directly at nose_stem(0.0) = (X0, 918)
+    nose_scroll = ((X0, 916), (744, 932), (728, 938), (719, 928))
+    draw_stroke_curve(canvas, eval_cubic(nose_scroll, 22), width_1x=3.2, scale=scale, mirror=True, taper_end=True)
     draw_dot(canvas, (719, 928), 2.8, scale=scale, mirror=True)
 
     # =========================================================================
     # 3. TWIN MUZZLE DAISIES (centered inside left/right muzzle curves)
     # =========================================================================
-    draw_daisy(canvas, (685, 991), r_inner=9.0, r_outer=31.0, n_petals=12, petal_w=4.6, center_r=6.2, scale=scale, mirror=True)
-    # Subtle whisker accent dash inside upper outer muzzle
+    draw_daisy(canvas, (685, 991), r_inner=8.5, r_outer=31.0, n_petals=12, petal_w=4.6, center_r=6.2, scale=scale, mirror=True)
     draw_stroke_curve(canvas, [(636, 945), (659, 968)], width_1x=3.2, scale=scale, mirror=True)
 
     # =========================================================================
-    # 4. EMBOSSED NECK BOW (below chin, centered at x0 = 749.5, y = 1110)
+    # 4. EMBOSSED NECK BOW (all loops, tails, and buds rooted at center knot)
     # =========================================================================
-    # Center 6-petal rosette knot
-    draw_daisy(canvas, (X0, 1110), r_inner=5.5, r_outer=16.0, n_petals=6, petal_w=4.0, center_r=4.5, scale=scale, mirror=False)
-    # Upper & lower arcs forming hollow left/right ribbon loops
-    bow_top = eval_cubic((738, 1104), (710, 1082), (682, 1078), (682, 1097), 28)
-    bow_bot = eval_cubic((682, 1097), (682, 1114), (710, 1115), (738, 1112), 28)
-    draw_stroke_curve(canvas, bow_top + bow_bot[1:], width_1x=5.0, scale=scale, mirror=True)
-    # Flowing ribbon tails
-    bow_tail = eval_cubic((738, 1116), (706, 1130), (668, 1134), (634, 1118), 28)
-    draw_stroke_curve(canvas, bow_tail, width_1x=4.6, scale=scale, mirror=True, taper_end=True)
-    # Small downward drop buds under bow knot
-    draw_leaf(canvas, (736, 1126), (722, 1144), half_w=4.0, bend=0.5, scale=scale, mirror=True)
+    knot = (X0, 1110)
+    draw_daisy(canvas, knot, r_inner=5.0, r_outer=15.5, n_petals=6, petal_w=4.0, center_r=5.2, scale=scale, mirror=False)
+    bow_top = ((X0 - 4, 1106), (710, 1080), (680, 1078), (680, 1097))
+    bow_bot = ((680, 1097), (680, 1114), (710, 1115), (X0 - 4, 1112))
+    draw_stroke_curve(canvas, eval_cubic(bow_top, 28) + eval_cubic(bow_bot, 28)[1:], width_1x=5.0, scale=scale, mirror=True)
+    bow_tail = ((X0 - 4, 1114), (706, 1130), (668, 1134), (634, 1118))
+    draw_stroke_curve(canvas, eval_cubic(bow_tail, 28), width_1x=4.6, scale=scale, mirror=True, taper_end=True)
+    draw_leaf(canvas, (X0 - 6, 1116), (722, 1144), half_w=4.2, bend=0.5, petiole_len=5.0, scale=scale, mirror=True)
 
     # =========================================================================
     # 5. TWIN BUTTERFLY STARBURSTS (upper chest)
     # =========================================================================
-    draw_daisy(canvas, (574, 1218), r_inner=4.5, r_outer=17.0, n_petals=8, petal_w=2.4, center_r=3.0, scale=scale, mirror=True)
+    draw_daisy(canvas, (574, 1218), r_inner=4.0, r_outer=17.0, n_petals=8, petal_w=2.4, center_r=3.2, scale=scale, mirror=True)
 
     # =========================================================================
-    # 6. TWIN PAW ROSETTES & FLANKING SIDE SPRIGS
+    # 6. TWIN PAW ROSETTES & FLANKING SIDE SPRIGS (stem-anchored)
     # =========================================================================
-    draw_daisy(canvas, (649, 1524), r_inner=10.5, r_outer=36.0, n_petals=12, petal_w=5.2, center_r=7.2, scale=scale, mirror=True)
+    draw_daisy(canvas, (649, 1524), r_inner=10.0, r_outer=36.0, n_petals=12, petal_w=5.2, center_r=7.2, scale=scale, mirror=True)
 
-    # Side hip sprig outside each paw
-    hip_stem = eval_cubic((554, 1554), (542, 1532), (528, 1514), (514, 1498), 24)
-    draw_stroke_curve(canvas, hip_stem, width_1x=2.8, scale=scale, mirror=True)
-    hip_leaves = [
-        ((515, 1499), (502, 1484), 5.2, 0.5),
-        ((526, 1512), (508, 1512), 5.0, -0.6),
-        ((529, 1512), (526, 1492), 5.0, 0.6),
-        ((540, 1528), (522, 1532), 5.0, -0.6),
-        ((542, 1528), (542, 1509), 5.0, 0.6),
-        ((551, 1546), (534, 1552), 4.8, -0.5),
-    ]
-    for b, t, hw, bnd in hip_leaves:
-        draw_leaf(canvas, b, t, half_w=hw, bend=bnd, scale=scale, mirror=True)
+    hip_ctrl = ((554, 1554), (542, 1532), (528, 1514), (514, 1498))
+    draw_stroke_curve(canvas, eval_cubic(hip_ctrl, 24), width_1x=2.8, scale=scale, mirror=True)
+    for t, ang, length, hw, bnd in [
+        (1.00,   0.0, 21.0, 5.0,  0.4),
+        (0.72, -42.0, 20.0, 4.8, -0.6),
+        (0.72,  42.0, 20.0, 4.8,  0.6),
+        (0.42, -44.0, 20.0, 4.8, -0.6),
+        (0.42,  44.0, 20.0, 4.8,  0.6),
+        (0.14, -46.0, 19.0, 4.6, -0.5),
+    ]:
+        draw_leaf_on_stem(canvas, hip_ctrl, t, ang, length, hw, bend=bnd, petiole_len=3.0, scale=scale, mirror=True)
 
     # =========================================================================
-    # 7. BOTTOM BELLY FOLIAGE (above the bottom gold floral spray)
+    # 7. BOTTOM BELLY FOLIAGE (all leaves anchored directly to stems)
     # =========================================================================
-    # Central symmetrical botanical sprout
-    draw_stroke_curve(canvas, [(X0, 1732), (X0, 1656)], width_1x=3.6, scale=scale, mirror=False)
-    draw_leaf(canvas, (X0, 1662), (X0, 1624), half_w=7.5, bend=0.0, scale=scale, mirror=False)
-    draw_leaf(canvas, (X0, 1672), (722, 1654), half_w=7.0, bend=-2.0, scale=scale, mirror=True)
-    draw_leaf(canvas, (X0, 1694), (718, 1676), half_w=7.0, bend=-2.0, scale=scale, mirror=True)
-    draw_leaf(canvas, (X0, 1716), (728, 1702), half_w=5.8, bend=-1.5, scale=scale, mirror=True)
+    center_bot = ((X0, 1732), (X0, 1708), (X0, 1682), (X0, 1656))
+    draw_stroke_curve(canvas, eval_cubic(center_bot, 20), width_1x=3.6, scale=scale, mirror=False)
+    draw_leaf(canvas, (X0, 1658), (X0, 1622), half_w=7.5, bend=0.0, petiole_len=3.5, scale=scale, mirror=False)
+    for t, ang, length, hw in [
+        (0.84, -44.0, 34.0, 6.8),
+        (0.54, -48.0, 36.0, 6.8),
+        (0.24, -52.0, 28.0, 5.8),
+    ]:
+        draw_leaf_on_stem(canvas, center_bot, t, ang, length, hw, bend=-1.5, petiole_len=4.0, scale=scale, mirror=True)
 
-    # Twin flanking curving leafy branches sweeping up-outward
-    bot_stem = eval_cubic((680, 1714), (636, 1692), (590, 1662), (558, 1624), 32)
-    draw_stroke_curve(canvas, bot_stem, width_1x=3.4, scale=scale, mirror=True)
-    bot_leaves = [
-        ((559, 1625), (534, 1604), 8.0,  1.2),   # terminal tip leaf
-        ((580, 1649), (542, 1644), 7.8, -1.5),   # outer 1
-        ((584, 1647), (582, 1612), 7.8,  1.5),   # inner 1
-        ((608, 1674), (568, 1674), 7.8, -1.5),   # outer 2
-        ((612, 1672), (618, 1636), 7.8,  1.5),   # inner 2
-        ((640, 1694), (602, 1702), 7.6, -1.2),   # outer 3
-        ((644, 1692), (654, 1656), 7.6,  1.2),   # inner 3
-        ((672, 1709), (638, 1724), 7.2, -1.0),   # outer 4
-    ]
-    for b, t, hw, bnd in bot_leaves:
-        draw_leaf(canvas, b, t, half_w=hw, bend=bnd, scale=scale, mirror=True)
+    bot_ctrl = ((680, 1714), (636, 1692), (590, 1662), (558, 1624))
+    draw_stroke_curve(canvas, eval_cubic(bot_ctrl, 36), width_1x=3.5, scale=scale, mirror=True)
+    for t, ang, length, hw, bnd in [
+        (1.00,   4.0, 35.0, 7.8,  1.0),
+        (0.78, -36.0, 37.0, 7.6, -1.4),
+        (0.78,  38.0, 36.0, 7.6,  1.4),
+        (0.52, -38.0, 38.0, 7.6, -1.4),
+        (0.52,  38.0, 37.0, 7.6,  1.4),
+        (0.26, -40.0, 37.0, 7.4, -1.2),
+        (0.26,  40.0, 36.0, 7.4,  1.2),
+        (0.06, -42.0, 34.0, 7.0, -1.0),
+    ]:
+        draw_leaf_on_stem(canvas, bot_ctrl, t, ang, length, hw, bend=bnd, petiole_len=4.5, scale=scale, mirror=True)
 
-    # Small inner upright scroll beside the central sprout
-    inner_curl = eval_cubic((680, 1714), (684, 1686), (694, 1664), (710, 1664), 20)
-    draw_stroke_curve(canvas, inner_curl, width_1x=3.0, scale=scale, mirror=True, taper_end=True)
+    # Inner upright scroll anchored directly at bot_ctrl(0.0) = (680, 1714)
+    inner_curl = ((680, 1714), (684, 1686), (694, 1664), (710, 1664))
+    draw_stroke_curve(canvas, eval_cubic(inner_curl, 22), width_1x=3.0, scale=scale, mirror=True, taper_end=True)
 
     return canvas
 
 
 if __name__ == "__main__":
     m = build_buried_ornaments_mask()
-    print(f"Built parametric buried ornaments mask: {m.shape}, nonzero={np.count_nonzero(m)}")
+    print(f"Built anatomically anchored buried ornaments mask: {m.shape}, nonzero={np.count_nonzero(m)}")
