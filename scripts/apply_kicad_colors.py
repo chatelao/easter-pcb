@@ -9,11 +9,6 @@ PALETTES = {
         "silk": "#e4e7ea", "silk_name": "White",
         "copper": "#a87c24", "board": "#332b16",
     },
-    "bunny-front-white-gold": {
-        "mask": "#d8dce0", "mask_name": "White",
-        "silk": "#1e1e22", "silk_name": "Black",
-        "copper": "#9e7320", "board": "#a88d3a",
-    },
     "bunny-side-purple-gold": {
         "mask": "#421c5c", "mask_name": "Purple",
         "silk": "#e6e8f0", "silk_name": "White",
