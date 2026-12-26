@@ -149,8 +149,8 @@ def main() -> None:
             if float(np.median(L1[labels == i])) > 145 and float(np.median(sat1[labels == i])) < 35:
                 clean_fg1[labels == i] = 0
 
-    # Punch exact circular hanging hole inside gold ring (centered at 750, 324, r=32 px)
-    cv2.circle(clean_fg1, (750, 324), 32, 0, thickness=-1)
+    # Punch exact circular hanging hole inside gold ring (centered at 750, 319, r=31 px)
+    cv2.circle(clean_fg1, (750, 319), 31, 0, thickness=-1)
 
     # Slight smooth Gaussian contour at 2x so outer edge has zero pixel staircasing
     fg2 = cv2.resize(clean_fg1, (w1 * 2, h1 * 2), interpolation=cv2.INTER_CUBIC)
@@ -205,7 +205,9 @@ def main() -> None:
 
     # 4b. Replace noisy auto-traced butterflies and flowers with crisp parametric Bezier shapes
     from flowers_butterflies_black_bunny import apply_flowers_and_butterflies
+    from ornaments_polish_black_bunny import apply_ornaments_polish
     apply_flowers_and_butterflies(gold_mask, white_mask, scale=2)
+    apply_ornaments_polish(gold_mask, white_mask, scale=2)
     gold_mask = cv2.bitwise_and(gold_mask, fg2)
     white_mask = cv2.bitwise_and(white_mask, fg2)
     white_mask[gold_mask > 0] = 0

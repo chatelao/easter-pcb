@@ -1,0 +1,804 @@
+#!/usr/bin/env python3
+"""Parametric Bezier & geometric ornament polisher for bunny-front-black-gold.
+
+Fixes all remaining visual & botanical flaws in `gold_mask` and `white_mask`
+(at 2x = 3000x4000) with crisp, symmetric, anatomically connected vector art:
+  1. Concentric hanging hole gold pad (eliminates top shadow crescent).
+  2. Stray edge specks (left ear tip, left ankle crook) & broken C-rings below paws.
+  3. Smooth symmetrical eye pupils & crisp decorative open gold rings.
+  4. Center chest egg: sculpted 3-petal tulips, continuous lily-of-the-valley arches
+     with crisp scalloped bells, and clean top zigzag & bottom dotted bands.
+  5. Hip eggs: slender 8-petal white starflowers, continuous gold chevron band,
+     crisp floral vine, and symmetric 7-dot white lower band.
+  6. Chest side eggs: clean white scalloped cap & wave, crisp floral vine, and
+     continuous lower gold zigzag band.
+  7. Ear eggs: clean white dot row, continuous gold zigzag band, and crisp floral vine.
+  8. Botanical polish: cheek white-tipped buds & berries, front-paw white-tipped oval
+     buds, lower belly floral sprays, and ankle white-stemmed twigs.
+"""
+
+import math
+import cv2
+import numpy as np
+
+X0 = 749.5
+
+
+def mirror_pt(pt, x0: float = X0):
+    return (2.0 * x0 - pt[0], pt[1])
+
+
+def eval_cubic(ctrl, n: int = 32):
+    p0, p1, p2, p3 = ctrl
+    ts = np.linspace(0.0, 1.0, n)
+    pts = []
+    for t in ts:
+        u = 1.0 - t
+        x = u**3 * p0[0] + 3 * u**2 * t * p1[0] + 3 * u * t**2 * p2[0] + t**3 * p3[0]
+        y = u**3 * p0[1] + 3 * u**2 * t * p1[1] + 3 * u * t**2 * p2[1] + t**3 * p3[1]
+        pts.append((x, y))
+    return pts
+
+
+def eval_quad(ctrl, n: int = 28):
+    p0, p1, p2 = ctrl
+    ts = np.linspace(0.0, 1.0, n)
+    pts = []
+    for t in ts:
+        u = 1.0 - t
+        x = u**2 * p0[0] + 2 * u * t * p1[0] + t**2 * p2[0]
+        y = u**2 * p0[1] + 2 * u * t * p1[1] + t**2 * p2[1]
+        pts.append((x, y))
+    return pts
+
+
+def to_px(pts, scale: float = 2.0):
+    return np.array([[int(round(x * scale)), int(round(y * scale))] for x, y in pts], dtype=np.int32)
+
+
+def draw_polyline(canvas: np.ndarray, pts, thickness: float, scale: float = 2.0, value: int = 255):
+    if len(pts) < 2:
+        return
+    arr = to_px(pts, scale)
+    cv2.polylines(canvas, [arr], False, value, thickness=max(1, int(round(thickness * scale))), lineType=cv2.LINE_AA)
+
+
+def draw_tapered_stroke(canvas: np.ndarray, pts, w_start: float, w_end: float, scale: float = 2.0, value: int = 255):
+    """Draw a smooth tapered curve as a filled polygon."""
+    n = len(pts)
+    if n < 2:
+        return
+    left, right = [], []
+    for i, (px, py) in enumerate(pts):
+        t = i / (n - 1)
+        if i == 0:
+            dx, dy = pts[1][0] - px, pts[1][1] - py
+        elif i == n - 1:
+            dx, dy = px - pts[-2][0], py - pts[-2][1]
+        else:
+            dx, dy = pts[i + 1][0] - pts[i - 1][0], pts[i + 1][1] - pts[i - 1][1]
+        L = math.hypot(dx, dy)
+        if L < 1e-6:
+            continue
+        nx, ny = -dy / L, dx / L
+        hw = 0.5 * (w_start * (1.0 - t) + w_end * t)
+        left.append((px + nx * hw, py + ny * hw))
+        right.append((px - nx * hw, py - ny * hw))
+    poly = left + list(reversed(right))
+    if len(poly) >= 3:
+        cv2.fillPoly(canvas, [to_px(poly, scale)], value, lineType=cv2.LINE_AA)
+    # Round caps
+    cv2.circle(canvas, (int(round(pts[0][0] * scale)), int(round(pts[0][1] * scale))),
+               max(1, int(round(0.5 * w_start * scale))), value, -1, lineType=cv2.LINE_AA)
+    cv2.circle(canvas, (int(round(pts[-1][0] * scale)), int(round(pts[-1][1] * scale))),
+               max(1, int(round(0.5 * w_end * scale))), value, -1, lineType=cv2.LINE_AA)
+
+
+def draw_leaf(canvas: np.ndarray, base, tip, half_w: float, curve: float = 0.0, scale: float = 2.0, value: int = 255):
+    """Draw a crisp pointed botanical leaf from base to tip with optional bend."""
+    dx, dy = tip[0] - base[0], tip[1] - base[1]
+    L = math.hypot(dx, dy)
+    if L < 1e-3:
+        return
+    ux, uy = dx / L, dy / L
+    nx, ny = -uy, ux
+    c1_l = (base[0] + ux * L * 0.28 + nx * (half_w * 0.95 + curve * L),
+            base[1] + uy * L * 0.28 + ny * (half_w * 0.95 + curve * L))
+    c2_l = (base[0] + ux * L * 0.72 + nx * (half_w * 0.70 + curve * L * 0.6),
+            base[1] + uy * L * 0.72 + ny * (half_w * 0.70 + curve * L * 0.6))
+    c1_r = (base[0] + ux * L * 0.72 - nx * (half_w * 0.70 - curve * L * 0.6),
+            base[1] + uy * L * 0.72 - ny * (half_w * 0.70 - curve * L * 0.6))
+    c2_r = (base[0] + ux * L * 0.28 - nx * (half_w * 0.95 - curve * L),
+            base[1] + uy * L * 0.28 - ny * (half_w * 0.95 - curve * L))
+    pts = eval_cubic((base, c1_l, c2_l, tip), 20) + eval_cubic((tip, c1_r, c2_r, base), 20)
+    cv2.fillPoly(canvas, [to_px(pts, scale)], value, lineType=cv2.LINE_AA)
+
+
+def draw_rounded_petal(canvas: np.ndarray, base, tip, half_w: float, scale: float = 2.0, value: int = 255):
+    dx, dy = tip[0] - base[0], tip[1] - base[1]
+    L = math.hypot(dx, dy)
+    if L < 1e-3:
+        return
+    ux, uy = dx / L, dy / L
+    nx, ny = -uy, ux
+    c1_l = (base[0] + ux * L * 0.25 + nx * half_w * 0.85, base[1] + uy * L * 0.25 + ny * half_w * 0.85)
+    c2_l = (base[0] + ux * L * 0.88 + nx * half_w * 1.05, base[1] + uy * L * 0.88 + ny * half_w * 1.05)
+    c1_r = (base[0] + ux * L * 0.88 - nx * half_w * 1.05, base[1] + uy * L * 0.88 - ny * half_w * 1.05)
+    c2_r = (base[0] + ux * L * 0.25 - nx * half_w * 0.85, base[1] + uy * L * 0.25 - ny * half_w * 0.85)
+    pts = eval_cubic((base, c1_l, c2_l, tip), 20) + eval_cubic((tip, c1_r, c2_r, base), 20)
+    cv2.fillPoly(canvas, [to_px(pts, scale)], value, lineType=cv2.LINE_AA)
+
+
+def draw_rosette(canvas: np.ndarray, center, n_petals: int, r_in: float, r_out: float, petal_w: float,
+                 center_r: float = 0.0, center_hole_r: float = 0.0, rot_deg: float = 0.0,
+                 scale: float = 2.0, value: int = 255):
+    cx, cy = center
+    rot = math.radians(rot_deg)
+    for k in range(n_petals):
+        ang = rot + (2.0 * math.pi * k) / n_petals - math.pi / 2.0
+        b = (cx + math.cos(ang) * r_in, cy + math.sin(ang) * r_in)
+        t = (cx + math.cos(ang) * r_out, cy + math.sin(ang) * r_out)
+        draw_rounded_petal(canvas, b, t, half_w=petal_w, scale=scale, value=value)
+    if center_r > 0:
+        cv2.circle(canvas, (int(round(cx * scale)), int(round(cy * scale))),
+                   max(1, int(round(center_r * scale))), value, -1, lineType=cv2.LINE_AA)
+    if center_hole_r > 0:
+        cv2.circle(canvas, (int(round(cx * scale)), int(round(cy * scale))),
+                   max(1, int(round(center_hole_r * scale))), 0, -1, lineType=cv2.LINE_AA)
+
+
+def draw_open_ring(canvas: np.ndarray, center, r_out: float, r_in: float, scale: float = 2.0, clear_r: float = None):
+    cx, cy = center
+    cr = clear_r if clear_r is not None else (r_out + 2.0)
+    c_px = (int(round(cx * scale)), int(round(cy * scale)))
+    cv2.circle(canvas, c_px, int(round(cr * scale)), 0, -1)
+    cv2.circle(canvas, c_px, max(1, int(round(r_out * scale))), 255, -1, lineType=cv2.LINE_AA)
+    cv2.circle(canvas, c_px, max(1, int(round(r_in * scale))), 0, -1, lineType=cv2.LINE_AA)
+
+
+def draw_dot(canvas: np.ndarray, center, r: float, scale: float = 2.0, value: int = 255):
+    cv2.circle(canvas, (int(round(center[0] * scale)), int(round(center[1] * scale))),
+               max(1, int(round(r * scale))), value, -1, lineType=cv2.LINE_AA)
+
+
+# ---------------------------------------------------------------------------
+# 1. Hanging ring, stray edge specks, broken C-rings, eye pupils & open rings
+# ---------------------------------------------------------------------------
+def fix_hanging_ring_and_specks(gold_mask: np.ndarray, white_mask: np.ndarray, scale: float = 2.0):
+    # Perfect concentric gold ring around hanging hole (749.5, 319.0)
+    c_px = (int(round(749.5 * scale)), int(round(319.0 * scale)))
+    cv2.circle(gold_mask, c_px, int(round(68.5 * scale)), 0, -1)
+    cv2.circle(white_mask, c_px, int(round(68.5 * scale)), 0, -1)
+    cv2.circle(gold_mask, c_px, int(round(62.5 * scale)), 255, -1, lineType=cv2.LINE_AA)
+    cv2.circle(gold_mask, c_px, int(round(30.5 * scale)), 0, -1, lineType=cv2.LINE_AA)
+
+    # Stray gold speck on left ear peak outer black edge (and mirrored right)
+    for pt in [(415, 114), (425, 112), (408, 120)]:
+        for p in (pt, mirror_pt(pt)):
+            cv2.circle(gold_mask, (int(round(p[0] * scale)), int(round(p[1] * scale))), int(round(10 * scale)), 0, -1)
+            cv2.circle(white_mask, (int(round(p[0] * scale)), int(round(p[1] * scale))), int(round(10 * scale)), 0, -1)
+
+    # Stray gold half-dot in left ankle crook (349, 1705) & mirrored right
+    for p in ((349, 1705), mirror_pt((349, 1705))):
+        cv2.circle(gold_mask, (int(round(p[0] * scale)), int(round(p[1] * scale))), int(round(14 * scale)), 0, -1)
+        cv2.circle(white_mask, (int(round(p[0] * scale)), int(round(p[1] * scale))), int(round(14 * scale)), 0, -1)
+
+    # Broken C-shaped gold half-rings below front paws (700, 1695) & mirrored right (799, 1695)
+    for p in ((700, 1695), mirror_pt((700, 1695))):
+        cv2.circle(gold_mask, (int(round(p[0] * scale)), int(round(p[1] * scale))), int(round(20 * scale)), 0, -1)
+
+
+def fix_pupils_and_open_rings(gold_mask: np.ndarray, white_mask: np.ndarray, scale: float = 2.0):
+    # Smooth symmetrical oval eye pupils
+    for cx in (610.0, mirror_pt((610.0, 0))[0]):
+        c_px = (int(round(cx * scale)), int(round(811.0 * scale)))
+        cv2.ellipse(gold_mask, c_px, (int(round(15 * scale)), int(round(19 * scale))), 0, 0, 360, 0, -1)
+        cv2.ellipse(gold_mask, c_px, (int(round(11.0 * scale)), int(round(15.5 * scale))), 0, 0, 360, 255, -1, lineType=cv2.LINE_AA)
+
+    # Crisp symmetrical decorative open gold rings (o) at exact measured centroids
+    rings = [
+        ((713.0, 1435.0), 7.4, 3.3),   # below center egg
+        ((592.2, 926.0), 6.8, 3.0),    # upper cheek ring
+        ((593.6, 989.1), 7.0, 3.1),    # lower cheek ring
+        ((646.5, 970.1), 5.8, 2.5),    # inside muzzle ring
+        ((626.7, 1054.1), 5.8, 2.5),   # jawline ring 1
+        ((646.9, 1060.6), 5.4, 2.3),   # jawline ring 2
+    ]
+    for pt, r_out, r_in in rings:
+        for p in (pt, mirror_pt(pt)):
+            draw_open_ring(gold_mask, p, r_out, r_in, scale=scale)
+
+
+# ---------------------------------------------------------------------------
+# 2. Center chest egg: sculpted tulips, lily-of-the-valley, and crisp bands
+# ---------------------------------------------------------------------------
+def draw_tulip(canvas: np.ndarray, center, scale_t: float, tilt_deg: float, scale: float = 2.0):
+    """Draw a crisp 3-petal sculpted tulip head with thin dark petal-separation slits."""
+    cx, cy = center
+    ang = math.radians(tilt_deg)
+    ca, sa = math.cos(ang), math.sin(ang)
+
+    def xform(x, y):
+        return (cx + (x * ca - y * sa) * scale_t, cy + (x * sa + y * ca) * scale_t)
+
+    # Center petal (plump upright almond)
+    c_poly = (
+        eval_cubic([xform(0, 22), xform(-13, 18), xform(-14, -10), xform(0, -28)], 20)
+        + eval_cubic([xform(0, -28), xform(14, -10), xform(13, 18), xform(0, 22)], 20)
+    )
+    cv2.fillPoly(canvas, [to_px(c_poly, scale)], 255, lineType=cv2.LINE_AA)
+
+    # Left outer petal (curved wing with pointed tip)
+    l_poly = (
+        eval_cubic([xform(-3, 22), xform(-22, 17), xform(-26, -6), xform(-21, -24)], 20)
+        + eval_cubic([xform(-21, -24), xform(-10, -14), xform(-10, 8), xform(-3, 22)], 20)
+    )
+    # Right outer petal
+    r_poly = (
+        eval_cubic([xform(3, 22), xform(22, 17), xform(26, -6), xform(21, -24)], 20)
+        + eval_cubic([xform(21, -24), xform(10, -14), xform(10, 8), xform(3, 22)], 20)
+    )
+    cv2.fillPoly(canvas, [to_px(l_poly, scale)], 255, lineType=cv2.LINE_AA)
+    cv2.fillPoly(canvas, [to_px(r_poly, scale)], 255, lineType=cv2.LINE_AA)
+
+    # Thin crisp dark slits between center petal and outer petals so silhouette reads clearly
+    slit_l = eval_cubic([xform(-4, 17), xform(-12, 8), xform(-13, -5), xform(-9, -15)], 16)
+    slit_r = eval_cubic([xform(4, 17), xform(12, 8), xform(13, -5), xform(9, -15)], 16)
+    draw_polyline(canvas, slit_l, thickness=2.2 * scale_t, scale=scale, value=0)
+    draw_polyline(canvas, slit_r, thickness=2.2 * scale_t, scale=scale, value=0)
+
+
+def draw_lily_bell(canvas: np.ndarray, top_pt, size: float, tilt_deg: float, scale: float = 2.0):
+    """Draw a crisp drooping lily-of-the-valley bell with 3 scalloped rim points."""
+    tx, ty = top_pt
+    ang = math.radians(tilt_deg)
+    ca, sa = math.cos(ang), math.sin(ang)
+
+    def xform(x, y):
+        return (tx + (x * ca - y * sa) * size, ty + (x * sa + y * ca) * size)
+
+    # Bell body: rounded dome at top, flaring to 3 crisp scalloped tips at bottom
+    pts = (
+        eval_cubic([xform(0, 0), xform(-9, 1), xform(-12, 10), xform(-13, 19)], 16)
+        + eval_quad([xform(-13, 19), xform(-7, 17), xform(-5, 22)], 10)
+        + eval_quad([xform(-5, 22), xform(0, 18), xform(5, 22)], 10)
+        + eval_quad([xform(5, 22), xform(7, 17), xform(13, 19)], 10)
+        + eval_cubic([xform(13, 19), xform(12, 10), xform(9, 1), xform(0, 0)], 16)
+    )
+    cv2.fillPoly(canvas, [to_px(pts, scale)], 255, lineType=cv2.LINE_AA)
+
+
+def redraw_center_egg_flora_and_bands(gold_mask: np.ndarray, white_mask: np.ndarray, scale: float = 2.0):
+    """Redraw the interior of the center chest egg (tulips, lilies-of-the-valley, and bottom dot band)."""
+    # Compute an inner egg clip mask so we never damage the outer gold egg rim
+    h, w = gold_mask.shape
+    egg_clip = np.zeros((h, w), dtype=np.uint8)
+    # Egg interior ellipse (strictly inside the gold rim so outer rim is never touched)
+    cv2.ellipse(egg_clip, (int(round(749.5 * scale)), int(round(1287.5 * scale))),
+                (int(round(91.0 * scale)), int(round(128.0 * scale))), 0, 0, 360, 255, -1)
+
+    # 1. Erase old tulips & lilies-of-the-valley inside the central floral window (y=1226..1372)
+    flora_clear = np.zeros((h, w), dtype=np.uint8)
+    cv2.rectangle(flora_clear, (int(round(654 * scale)), int(round(1226 * scale))),
+                  (int(round(846 * scale)), int(round(1372 * scale))), 255, -1)
+    flora_clear = cv2.bitwise_and(flora_clear, egg_clip)
+    gold_mask[flora_clear > 0] = 0
+    white_mask[flora_clear > 0] = 0
+
+    # Draw into a temporary layer clipped by egg_clip
+    layer = np.zeros((h, w), dtype=np.uint8)
+
+    # --- Base curving tulip/grass leaves ---
+    # Left sweeping blade
+    l_blade = (
+        eval_cubic([(700, 1370), (675, 1358), (664, 1338), (656, 1316)], 20)
+        + eval_cubic([(656, 1316), (672, 1330), (688, 1348), (708, 1370)], 20)
+    )
+    cv2.fillPoly(layer, [to_px(l_blade, scale)], 255, lineType=cv2.LINE_AA)
+
+    # Left bud + stem
+    bud_stem = eval_cubic([(710, 1370), (702, 1342), (690, 1318), (675, 1304)], 20)
+    draw_tapered_stroke(layer, bud_stem, 3.5, 2.2, scale=scale)
+    draw_leaf(layer, (682, 1314), (660, 1286), half_w=7.5, curve=0.05, scale=scale)
+
+    # Left tulip stem & head
+    lt_stem = eval_cubic([(714, 1370), (710, 1336), (703, 1306), (696, 1282)], 20)
+    draw_tapered_stroke(layer, lt_stem, 3.8, 2.6, scale=scale)
+    draw_tulip(layer, (690, 1265), scale_t=0.92, tilt_deg=-15.0, scale=scale)
+
+    # Central tall tulip grass blades flanking center stem
+    blade_cl = (
+        eval_cubic([(736, 1370), (722, 1344), (716, 1314), (719, 1286)], 20)
+        + eval_cubic([(719, 1286), (729, 1312), (736, 1342), (745, 1370)], 20)
+    )
+    cv2.fillPoly(layer, [to_px(blade_cl, scale)], 255, lineType=cv2.LINE_AA)
+
+    blade_cr = (
+        eval_cubic([(748, 1370), (750, 1342), (754, 1316), (756, 1296)], 20)
+        + eval_cubic([(756, 1296), (762, 1320), (760, 1346), (755, 1370)], 20)
+    )
+    cv2.fillPoly(layer, [to_px(blade_cr, scale)], 255, lineType=cv2.LINE_AA)
+
+    # Small inner-right accent blade
+    draw_leaf(layer, (758, 1370), (776, 1336), half_w=5.0, curve=-0.06, scale=scale)
+
+    # Center tall tulip stem & head
+    ct_stem = eval_cubic([(744, 1370), (742, 1334), (743, 1300), (744, 1274)], 20)
+    draw_tapered_stroke(layer, ct_stem, 4.0, 2.8, scale=scale)
+    draw_tulip(layer, (744, 1252), scale_t=1.06, tilt_deg=2.0, scale=scale)
+
+    # --- Lily-of-the-valley main arch & 4 drooping bells ---
+    arch1 = eval_cubic([(760, 1370), (762, 1308), (776, 1244), (822, 1244)], 36)
+    draw_tapered_stroke(layer, arch1, 3.6, 2.2, scale=scale)
+
+    # Pedicel + bell 1 (top-right)
+    ped1 = eval_quad([(818, 1244), (825, 1246), (826, 1254)], 14)
+    draw_tapered_stroke(layer, ped1, 2.4, 2.0, scale=scale)
+    draw_lily_bell(layer, (826, 1252), size=0.92, tilt_deg=-8.0, scale=scale)
+
+    # Pedicel + bell 2 (upper-mid)
+    ped2 = eval_quad([(792, 1254), (802, 1256), (803, 1266)], 14)
+    draw_tapered_stroke(layer, ped2, 2.4, 2.0, scale=scale)
+    draw_lily_bell(layer, (803, 1264), size=0.98, tilt_deg=-6.0, scale=scale)
+
+    # Pedicel + bell 3 (mid)
+    ped3 = eval_quad([(774, 1278), (786, 1279), (788, 1290)], 14)
+    draw_tapered_stroke(layer, ped3, 2.4, 2.0, scale=scale)
+    draw_lily_bell(layer, (788, 1288), size=1.02, tilt_deg=-5.0, scale=scale)
+
+    # Pedicel + bell 4 (lower-mid)
+    ped4 = eval_quad([(765, 1308), (777, 1308), (779, 1319)], 14)
+    draw_tapered_stroke(layer, ped4, 2.4, 2.0, scale=scale)
+    draw_lily_bell(layer, (779, 1317), size=1.00, tilt_deg=-4.0, scale=scale)
+
+    # --- Lily-of-the-valley secondary right arch & 2 drooping bells ---
+    arch2 = eval_cubic([(796, 1370), (798, 1326), (808, 1290), (830, 1292)], 30)
+    draw_tapered_stroke(layer, arch2, 3.2, 2.0, scale=scale)
+
+    ped5 = eval_quad([(826, 1292), (832, 1295), (832, 1304)], 14)
+    draw_tapered_stroke(layer, ped5, 2.3, 1.9, scale=scale)
+    draw_lily_bell(layer, (832, 1302), size=0.88, tilt_deg=-4.0, scale=scale)
+
+    ped6 = eval_quad([(806, 1316), (814, 1318), (815, 1327)], 14)
+    draw_tapered_stroke(layer, ped6, 2.3, 1.9, scale=scale)
+    draw_lily_bell(layer, (815, 1325), size=0.88, tilt_deg=-3.0, scale=scale)
+
+    # Right-side sweeping grass blades at bottom
+    draw_leaf(layer, (792, 1370), (784, 1344), half_w=5.0, curve=0.04, scale=scale)
+    r_blade = (
+        eval_cubic([(798, 1370), (818, 1356), (832, 1340), (838, 1322)], 20)
+        + eval_cubic([(838, 1322), (826, 1336), (812, 1350), (792, 1370)], 20)
+    )
+    cv2.fillPoly(layer, [to_px(r_blade, scale)], 255, lineType=cv2.LINE_AA)
+
+    # --- Clean bottom beaded/dotted band (y=1373..1397) ---
+    band_clear = np.zeros((h, w), dtype=np.uint8)
+    for x in range(660, 840):
+        # Curved band following egg bottom curvature
+        dx = (x - 749.5) / 100.0
+        yc = 1384.5 - 12.0 * (dx * dx)
+        cv2.line(band_clear, (int(round(x * scale)), int(round((yc - 10) * scale))),
+                 (int(round(x * scale)), int(round((yc + 10) * scale))), 255, 2)
+    band_clear = cv2.bitwise_and(band_clear, egg_clip)
+    gold_mask[band_clear > 0] = 0
+
+    # Upper & lower smooth curved rails + 11 crisp evenly spaced dots
+    xs_rail = np.linspace(658, 841, 60)
+    rail_top = [(x, 1375.5 - 12.0 * ((x - 749.5) / 100.0) ** 2) for x in xs_rail]
+    rail_bot = [(x, 1393.5 - 12.0 * ((x - 749.5) / 100.0) ** 2) for x in xs_rail]
+    draw_polyline(layer, rail_top, thickness=4.0, scale=scale, value=255)
+    draw_polyline(layer, rail_bot, thickness=4.0, scale=scale, value=255)
+    for k in range(11):
+        u = -0.82 + 1.64 * (k / 10.0)
+        x = 749.5 + u * 96.0
+        y = 1384.5 - 12.0 * ((x - 749.5) / 100.0) ** 2
+        draw_dot(layer, (x, y), 3.4, scale=scale, value=255)
+
+    # Composite clipped layer onto gold_mask
+    layer = cv2.bitwise_and(layer, egg_clip)
+    gold_mask[layer > 0] = 255
+
+
+# ---------------------------------------------------------------------------
+# 3. Helper for curved rotated bands inside tilted eggs (hip, side, ear eggs)
+# ---------------------------------------------------------------------------
+def _egg_frame(cx, cy, ang_deg, bend=0.0):
+    rad = math.radians(ang_deg)
+    ca, sa = math.cos(rad), math.sin(rad)
+
+    def pt(u, v):
+        # Local (u along width, v along height) with gentle upward arch
+        vb = v - bend * (u * u)
+        return (cx + u * ca - vb * sa, cy + u * sa + vb * ca)
+
+    return pt
+
+
+def _draw_egg_zigzag_band(canvas: np.ndarray, pt_fn, u_min, u_max, v_top, v_bot,
+                          n_peaks: int, rail_w: float, zig_w: float, scale: float = 2.0):
+    us = np.linspace(u_min, u_max, 50)
+    draw_polyline(canvas, [pt_fn(u, v_top) for u in us], thickness=rail_w, scale=scale, value=255)
+    draw_polyline(canvas, [pt_fn(u, v_bot) for u in us], thickness=rail_w, scale=scale, value=255)
+    zig = []
+    steps = n_peaks * 2
+    for i in range(steps + 1):
+        u = u_min + (u_max - u_min) * (i / steps)
+        v = (v_top + 1.5) if (i % 2 == 0) else (v_bot - 1.5)
+        zig.append(pt_fn(u, v))
+    draw_polyline(canvas, zig, thickness=zig_w, scale=scale, value=255)
+
+
+def redraw_hip_eggs(gold_mask: np.ndarray, white_mask: np.ndarray, scale: float = 2.0):
+    """Redraw the interior bands & flora of both large hip eggs (left & mirrored right)."""
+    h, w = gold_mask.shape
+
+    def _one(flip: bool):
+        cx, cy = (mirror_pt((452.0, 1607.0))[0], 1607.0) if flip else (452.0, 1607.0)
+        ang = 12.0 if flip else -12.0
+        pt = _egg_frame(cx, cy, ang, bend=0.0024)
+
+        # Inner clip ellipse inside the gold egg rim
+        clip = np.zeros((h, w), dtype=np.uint8)
+        cv2.ellipse(clip, (int(round(cx * scale)), int(round(cy * scale))),
+                    (int(round(68.0 * scale)), int(round(94.0 * scale))), ang, 0, 360, 255, -1)
+
+        # Erase old bands from v=-66 to v=+68 (keeps top scallop cap & outer rim intact!)
+        clear_poly = [pt(-78, -64), pt(78, -64), pt(78, 72), pt(-78, 72)]
+        clear_m = np.zeros((h, w), dtype=np.uint8)
+        cv2.fillPoly(clear_m, [to_px(clear_poly, scale)], 255)
+        clear_m = cv2.bitwise_and(clear_m, clip)
+        gold_mask[clear_m > 0] = 0
+        white_mask[clear_m > 0] = 0
+
+        g_lay = np.zeros((h, w), dtype=np.uint8)
+        w_lay = np.zeros((h, w), dtype=np.uint8)
+
+        # 1. Three crisp slender 8-petal white starflowers (* * *) + 2 gold accent dots
+        for u_f in (-38.0, 0.0, 38.0):
+            draw_rosette(w_lay, pt(u_f, -47.0), n_petals=8, r_in=2.4, r_out=11.5, petal_w=2.1,
+                         center_r=2.8, rot_deg=ang, scale=scale, value=255)
+        for u_d in (-19.0, 19.0):
+            draw_dot(g_lay, pt(u_d, -47.0), 2.5, scale=scale, value=255)
+
+        # 2. Crisp continuous gold chevron/zigzag band (v=-28..-13)
+        _draw_egg_zigzag_band(g_lay, pt, -70.0, 70.0, -28.5, -13.5, n_peaks=9, rail_w=3.8, zig_w=2.8, scale=scale)
+
+        # 3. Crisp gold floral vine (center 6-petal rosette + 2 side 5-petal flowers + stem & leaves)
+        vine_us = np.linspace(-60.0, 60.0, 40)
+        draw_polyline(g_lay, [pt(u, 15.0 + 3.0 * math.sin(u * 0.06)) for u in vine_us], thickness=2.8, scale=scale)
+        # Leaves anchored directly to the vine
+        for u_l, dv, side in [(-30, -14, -1), (-24, 14, 1), (26, -14, -1), (32, 14, 1)]:
+            b = pt(u_l, 15.0)
+            t = pt(u_l + (-11 if u_l < 0 else 11), 15.0 + dv)
+            draw_leaf(g_lay, b, t, half_w=4.5, curve=0.04 * side, scale=scale)
+        # Central 6-petal flower
+        draw_rosette(g_lay, pt(0.0, 14.0), n_petals=6, r_in=4.5, r_out=16.5, petal_w=5.0,
+                     center_r=5.2, center_hole_r=2.2, rot_deg=ang, scale=scale, value=255)
+        # Left & right 5-petal flowers
+        for u_s in (-48.0, 48.0):
+            draw_rosette(g_lay, pt(u_s, 14.0), n_petals=5, r_in=3.0, r_out=11.0, petal_w=3.6,
+                         center_r=3.5, center_hole_r=1.5, rot_deg=ang, scale=scale, value=255)
+
+        # 4. Crisp bottom white dotted band (symmetric 7 white dots between two gold rails)
+        us_b = np.linspace(-66.0, 66.0, 40)
+        draw_polyline(g_lay, [pt(u, 45.0) for u in us_b], thickness=3.8, scale=scale)
+        draw_polyline(g_lay, [pt(u, 61.0) for u in us_b], thickness=3.8, scale=scale)
+        for u_dot in np.linspace(-46.0, 46.0, 7):
+            draw_dot(w_lay, pt(u_dot, 53.0), 3.1, scale=scale, value=255)
+
+        g_lay = cv2.bitwise_and(g_lay, clip)
+        w_lay = cv2.bitwise_and(w_lay, clip)
+        gold_mask[g_lay > 0] = 255
+        white_mask[w_lay > 0] = 255
+
+    _one(False)
+    _one(True)
+
+
+def redraw_side_eggs(gold_mask: np.ndarray, white_mask: np.ndarray, scale: float = 2.0):
+    """Redraw the interior bands & flora of both small chest side eggs."""
+    h, w = gold_mask.shape
+
+    def _one(flip: bool):
+        cx, cy = (mirror_pt((515.0, 1347.0))[0], 1347.0) if flip else (515.0, 1347.0)
+        ang = 11.0 if flip else -11.0
+        pt = _egg_frame(cx, cy, ang, bend=0.0028)
+
+        clip = np.zeros((h, w), dtype=np.uint8)
+        cv2.ellipse(clip, (int(round(cx * scale)), int(round(cy * scale))),
+                    (int(round(42.5 * scale)), int(round(53.5 * scale))), ang, 0, 360, 255, -1)
+
+        # Clear interior (keeps outer gold rim intact)
+        gold_mask[clip > 0] = 0
+        white_mask[clip > 0] = 0
+
+        g_lay = np.zeros((h, w), dtype=np.uint8)
+        w_lay = np.zeros((h, w), dtype=np.uint8)
+
+        # 1. Clean top white scalloped cap (v=-50..-35)
+        us_cap = np.linspace(-28.0, 28.0, 30)
+        cap_wave = [pt(u, -40.0 + 4.5 * abs(math.sin((u + 28.0) * math.pi / 11.2))) for u in us_cap]
+        draw_polyline(w_lay, cap_wave, thickness=3.0, scale=scale)
+        # Gold separator rail below cap
+        draw_polyline(g_lay, [pt(u, -30.0) for u in np.linspace(-42, 42, 30)], thickness=3.2, scale=scale)
+
+        # 2. Clean white scalloped wave band (v=-24..-12)
+        us_w = np.linspace(-42.0, 42.0, 48)
+        wave_pts = [pt(u, -19.0 + 4.8 * abs(math.sin((u + 42.0) * math.pi / 14.0))) for u in us_w]
+        draw_polyline(w_lay, wave_pts, thickness=3.2, scale=scale)
+
+        # 3. Crisp gold floral vine (v=-5..+22)
+        draw_polyline(g_lay, [pt(u, 8.0) for u in np.linspace(-35, 35, 24)], thickness=2.4, scale=scale)
+        for u_l, dv in [(-18, -10), (-16, 10), (18, -10), (16, 10)]:
+            draw_leaf(g_lay, pt(u_l, 8.0), pt(u_l + (-9 if u_l < 0 else 9), 8.0 + dv), half_w=3.5, scale=scale)
+        draw_rosette(g_lay, pt(0.0, 8.0), n_petals=6, r_in=3.0, r_out=11.0, petal_w=3.4,
+                     center_r=3.5, center_hole_r=1.4, rot_deg=ang, scale=scale)
+        for u_s in (-28.0, 28.0):
+            draw_rosette(g_lay, pt(u_s, 8.0), n_petals=5, r_in=2.0, r_out=7.2, petal_w=2.4,
+                         center_r=2.4, rot_deg=ang, scale=scale)
+
+        # 4. Crisp lower gold zigzag band (v=+26..+39) + tiny gold dots below
+        _draw_egg_zigzag_band(g_lay, pt, -42.0, 42.0, 26.0, 38.0, n_peaks=7, rail_w=3.0, zig_w=2.3, scale=scale)
+        for u_d in (-14.0, 0.0, 14.0):
+            draw_dot(g_lay, pt(u_d, 46.0), 2.3, scale=scale)
+
+        g_lay = cv2.bitwise_and(g_lay, clip)
+        w_lay = cv2.bitwise_and(w_lay, clip)
+        gold_mask[g_lay > 0] = 255
+        white_mask[w_lay > 0] = 255
+
+    _one(False)
+    _one(True)
+
+
+def redraw_ear_eggs(gold_mask: np.ndarray, white_mask: np.ndarray, scale: float = 2.0):
+    """Redraw the white dots, narrow gold zigzag band, and middle floral vine inside both ear eggs."""
+    h, w = gold_mask.shape
+
+    def _one(flip: bool):
+        cx, cy = (mirror_pt((529.5, 443.0))[0], 443.0) if flip else (529.5, 443.0)
+        ang = 15.0 if flip else -15.0
+        pt = _egg_frame(cx, cy, ang, bend=0.0024)
+
+        clip = np.zeros((h, w), dtype=np.uint8)
+        cv2.ellipse(clip, (int(round(cx * scale)), int(round(cy * scale))),
+                    (int(round(63.0 * scale)), int(round(84.0 * scale))), ang, 0, 360, 255, -1)
+
+        # Clear only the white dot row, zigzag band, and floral vine (v=-50..+32);
+        # preserves the nice top & bottom petal caps and the lower scalloped band!
+        clear_poly = [pt(-68, -48), pt(68, -48), pt(68, 32), pt(-68, 32)]
+        clear_m = np.zeros((h, w), dtype=np.uint8)
+        cv2.fillPoly(clear_m, [to_px(clear_poly, scale)], 255)
+        clear_m = cv2.bitwise_and(clear_m, clip)
+        gold_mask[clear_m > 0] = 0
+        white_mask[clear_m > 0] = 0
+
+        g_lay = np.zeros((h, w), dtype=np.uint8)
+        w_lay = np.zeros((h, w), dtype=np.uint8)
+
+        # 1. Evenly spaced white dots above the zigzag band (v=-41)
+        for u_d in np.linspace(-42.0, 42.0, 7):
+            draw_dot(w_lay, pt(u_d, -40.5), 2.8, scale=scale)
+
+        # 2. Crisp continuous gold zigzag band (v=-33..-19)
+        _draw_egg_zigzag_band(g_lay, pt, -60.0, 60.0, -33.0, -19.0, n_peaks=9, rail_w=3.4, zig_w=2.4, scale=scale)
+
+        # 3. Crisp gold floral vine (v=-10..+24)
+        draw_polyline(g_lay, [pt(u, 6.0) for u in np.linspace(-52, 52, 32)], thickness=2.6, scale=scale)
+        for u_l, dv, side in [(-24, -12, -1), (-20, 12, 1), (22, -12, -1), (26, 12, 1)]:
+            draw_leaf(g_lay, pt(u_l, 6.0), pt(u_l + (-10 if u_l < 0 else 10), 6.0 + dv), half_w=4.0, curve=0.04 * side, scale=scale)
+        draw_rosette(g_lay, pt(0.0, 6.0), n_petals=6, r_in=4.0, r_out=15.0, petal_w=4.6,
+                     center_r=4.8, center_hole_r=2.0, rot_deg=ang, scale=scale)
+        for u_s in (-42.0, 42.0):
+            draw_rosette(g_lay, pt(u_s, 6.0), n_petals=5, r_in=2.8, r_out=10.0, petal_w=3.2,
+                         center_r=3.2, center_hole_r=1.3, rot_deg=ang, scale=scale)
+
+        g_lay = cv2.bitwise_and(g_lay, clip)
+        w_lay = cv2.bitwise_and(w_lay, clip)
+        gold_mask[g_lay > 0] = 255
+        white_mask[w_lay > 0] = 255
+
+    _one(False)
+    _one(True)
+
+
+# ---------------------------------------------------------------------------
+# 4. Botanical polish: cheek buds, front paw buds, lower belly sprays, ankle twigs
+# ---------------------------------------------------------------------------
+def redraw_cheek_buds_and_berries(gold_mask: np.ndarray, white_mask: np.ndarray, scale: float = 2.0):
+    """Crisp white-tipped cheek lotus buds & gold berry clusters on both cheeks."""
+    def _one(flip: bool):
+        def P(x, y):
+            return mirror_pt((x, y)) if flip else (x, y)
+
+        # A. Horizontal white-tipped lotus bud next to muzzle (exact measured center ~ (582, 956))
+        c1 = P(582, 957)
+        cv2.ellipse(white_mask, (int(round(c1[0] * scale)), int(round(c1[1] * scale))),
+                    (int(round(23 * scale)), int(round(19 * scale))), 0, 0, 360, 0, -1)
+        cv2.ellipse(gold_mask, (int(round(P(584, 958)[0] * scale)), int(round(958 * scale))),
+                    (int(round(21 * scale)), int(round(17 * scale))), 0, 0, 360, 0, -1)
+
+        # Short gold stem connecting from muzzle scroll
+        draw_tapered_stroke(gold_mask, [P(608, 962), P(594, 959)], 3.2, 2.8, scale=scale)
+        # 3 crisp white pointed petals fanning left
+        draw_leaf(white_mask, P(592, 957), P(561, 955), half_w=5.0, curve=0.0, scale=scale)
+        draw_leaf(white_mask, P(593, 955), P(572, 942), half_w=4.2, curve=-0.05 if not flip else 0.05, scale=scale)
+        draw_leaf(white_mask, P(593, 959), P(572, 970), half_w=4.2, curve=0.05 if not flip else -0.05, scale=scale)
+        # Small gold calyx cradling the base of the white petals
+        draw_leaf(gold_mask, P(597, 958), P(581, 949), half_w=3.2, scale=scale)
+        draw_leaf(gold_mask, P(597, 958), P(581, 967), half_w=3.2, scale=scale)
+
+        # B. Hanging white-tipped teardrop bud by jaw (exact measured center ~ (605, 1039))
+        c2 = P(605, 1039)
+        cv2.circle(white_mask, (int(round(c2[0] * scale)), int(round(c2[1] * scale))), int(round(16 * scale)), 0, -1)
+        cv2.ellipse(gold_mask, (int(round(P(605, 1037)[0] * scale)), int(round(1037 * scale))),
+                    (int(round(13 * scale)), int(round(21 * scale))), 0, 0, 360, 0, -1)
+        # Hanging stem + gold pointed outer calyx + crisp white teardrop inner bud
+        draw_tapered_stroke(gold_mask, [P(609, 1012), P(607, 1025)], 3.2, 2.8, scale=scale)
+        draw_leaf(gold_mask, P(607, 1022), P(603, 1055), half_w=9.0, scale=scale)
+        draw_leaf(white_mask, P(606, 1027), P(604, 1050), half_w=5.0, scale=scale)
+        draw_leaf(gold_mask, P(606, 1027), P(604, 1050), half_w=4.4, scale=scale, value=0)
+
+    _one(False)
+    _one(True)
+
+
+def redraw_paw_twig_buds(gold_mask: np.ndarray, white_mask: np.ndarray, scale: float = 2.0):
+    """Replace noisy 1-2px white flecks on front-paw oval buds with crisp teardrop white bud tips."""
+    buds = [
+        # (base_pt, tip_pt) on left paw twig (mirrored to right) - exact measured positions
+        ((543, 1416), (511, 1408)),  # outer-left horizontal bud
+        ((566, 1433), (538, 1448)),  # mid-left drooping bud
+        ((595, 1444), (571, 1458)),  # lower-mid drooping bud
+        ((586, 1401), (588, 1372)),  # upper-mid upright bud
+        ((614, 1425), (616, 1396)),  # upper-right upright bud
+    ]
+
+    def _one(flip: bool):
+        def P(pt):
+            return mirror_pt(pt) if flip else pt
+
+        for b, t in buds:
+            bp, tp = P(b), P(t)
+            mx, my = 0.5 * (bp[0] + tp[0]), 0.5 * (bp[1] + tp[1])
+            # Clear old noisy white specks & bumpy bud outline
+            cv2.circle(white_mask, (int(round(mx * scale)), int(round(my * scale))), int(round(16 * scale)), 0, -1)
+            cv2.circle(gold_mask, (int(round(mx * scale)), int(round(my * scale))), int(round(12 * scale)), 0, -1)
+            # Crisp gold oval bud body
+            draw_leaf(gold_mask, bp, tp, half_w=8.8, scale=scale)
+            # Crisp white silkscreen teardrop highlight nestled at the tip
+            wb = (bp[0] + 0.36 * (tp[0] - bp[0]), bp[1] + 0.36 * (tp[1] - bp[1]))
+            wt = (bp[0] + 0.94 * (tp[0] - bp[0]), bp[1] + 0.94 * (tp[1] - bp[1]))
+            draw_leaf(white_mask, wb, wt, half_w=4.8, scale=scale)
+            # Remove gold underneath white highlight so silkscreen sits cleanly
+            draw_leaf(gold_mask, wb, wt, half_w=4.2, scale=scale, value=0)
+
+    _one(False)
+    _one(True)
+
+
+def redraw_lower_belly_sprays(gold_mask: np.ndarray, white_mask: np.ndarray, scale: float = 2.0):
+    """Replace blobby auto-traced gold floral sprays flanking the bottom-center white daisy."""
+    # Clear old left & right gold sprays (strictly outside the bottom-center white daisy at (749.5, 1802))
+    clear_left = np.array([
+        [622, 1732], [728, 1712], [732, 1780], [722, 1824], [622, 1824]
+    ], dtype=np.float32)
+
+    for flip in (False, True):
+        pts = [mirror_pt(p) if flip else p for p in clear_left]
+        cv2.fillPoly(gold_mask, [to_px(pts, scale)], 0)
+
+    def _one(flip: bool):
+        def P(x, y):
+            return mirror_pt((x, y)) if flip else (x, y)
+
+        def draw_mini_tulip_bud(base, tip, hw=7.5):
+            """Crisp 3-lobed small gold bud (no mushroom blobs!)."""
+            dx, dy = tip[0] - base[0], tip[1] - base[1]
+            L = math.hypot(dx, dy)
+            ux, uy = dx / L, dy / L
+            nx, ny = -uy, ux
+            # Center petal + two slight side petals
+            draw_leaf(gold_mask, base, tip, half_w=hw * 0.58, scale=scale)
+            draw_leaf(gold_mask, base, (tip[0] - ux * 2.5 + nx * hw * 0.65, tip[1] - uy * 2.5 + ny * hw * 0.65),
+                      half_w=hw * 0.42, scale=scale)
+            draw_leaf(gold_mask, base, (tip[0] - ux * 2.5 - nx * hw * 0.65, tip[1] - uy * 2.5 - ny * hw * 0.65),
+                      half_w=hw * 0.42, scale=scale)
+
+        # 1. Main sweeping stem from daisy edge (732, 1796) arching up-left to (686, 1720)
+        stem_main = eval_cubic([P(731, 1796), P(716, 1786), P(702, 1762), P(686, 1720)], 32)
+        draw_tapered_stroke(gold_mask, stem_main, 3.8, 2.2, scale=scale)
+
+        # Top bud on main stem
+        draw_mini_tulip_bud(P(696, 1748), P(708, 1726), hw=7.8)
+        # Small upper-right inner bud near center
+        draw_tapered_stroke(gold_mask, eval_quad([P(723, 1789), P(725, 1773), P(725, 1758)], 14), 2.8, 2.0, scale=scale)
+        draw_mini_tulip_bud(P(725, 1762), P(724, 1743), hw=7.2)
+
+        # 2. Upper-left arching branch from (704, 1766) to (640, 1742)
+        br_top = eval_cubic([P(704, 1766), P(684, 1752), P(662, 1744), P(638, 1742)], 24)
+        draw_tapered_stroke(gold_mask, br_top, 3.2, 2.0, scale=scale)
+        # Leaves along upper-left branch
+        draw_leaf(gold_mask, P(688, 1756), P(666, 1736), half_w=4.4, scale=scale)
+        draw_leaf(gold_mask, P(674, 1749), P(652, 1732), half_w=4.0, scale=scale)
+        # Tulip bud at tip of mid-left branch
+        br_mid = eval_cubic([P(706, 1772), P(682, 1768), P(662, 1763), P(648, 1757)], 20)
+        draw_tapered_stroke(gold_mask, br_mid, 3.0, 2.0, scale=scale)
+        draw_mini_tulip_bud(P(658, 1760), P(636, 1754), hw=7.8)
+
+        # 3. Lower-left arching branch from (718, 1785) out to (646, 1786)
+        br_low = eval_cubic([P(718, 1785), P(692, 1779), P(668, 1780), P(648, 1786)], 24)
+        draw_tapered_stroke(gold_mask, br_low, 3.2, 2.0, scale=scale)
+        draw_mini_tulip_bud(P(656, 1783), P(636, 1791), hw=7.6)
+
+        # Hanging small 5-petal blossom from lower branch at (668, 1802)
+        draw_tapered_stroke(gold_mask, eval_quad([P(684, 1781), P(675, 1788), P(670, 1796)], 12), 2.4, 1.8, scale=scale)
+        draw_rosette(gold_mask, P(668, 1802), n_petals=5, r_in=2.8, r_out=9.5, petal_w=3.2,
+                     center_r=3.2, center_hole_r=1.5, scale=scale)
+
+        # Bottom horizontal leaves hugging above the scalloped border
+        draw_leaf(gold_mask, P(724, 1796), P(695, 1794), half_w=4.8, scale=scale)
+        draw_leaf(gold_mask, P(728, 1805), P(698, 1811), half_w=4.8, scale=scale)
+        draw_leaf(gold_mask, P(696, 1775), P(674, 1766), half_w=4.2, scale=scale)
+
+    _one(False)
+    _one(True)
+
+    # Re-stamp bottom-center white daisy cleanly so zero stray gold/white touches it
+    dc = (749.5, 1801.0)
+    c_px = (int(round(dc[0] * scale)), int(round(dc[1] * scale)))
+    cv2.circle(white_mask, c_px, int(round(27.0 * scale)), 0, -1)
+    cv2.circle(gold_mask, c_px, int(round(25.0 * scale)), 0, -1)
+    draw_rosette(white_mask, dc, n_petals=8, r_in=7.0, r_out=22.5, petal_w=5.8, scale=scale, value=255)
+    draw_dot(gold_mask, dc, 6.2, scale=scale, value=255)
+
+
+def redraw_ankle_white_twigs(gold_mask: np.ndarray, white_mask: np.ndarray, scale: float = 2.0):
+    """Replace jagged white-stemmed twigs above both ankles with smooth white stems & crisp gold leaves."""
+    clear_left = np.array([
+        [458, 1712], [536, 1692], [564, 1712], [534, 1748], [462, 1746]
+    ], dtype=np.float32)
+
+    for flip in (False, True):
+        pts = [mirror_pt(p) if flip else p for p in clear_left]
+        cv2.fillPoly(gold_mask, [to_px(pts, scale)], 0)
+        cv2.fillPoly(white_mask, [to_px(pts, scale)], 0)
+
+    def _one(flip: bool):
+        def P(x, y):
+            return mirror_pt((x, y)) if flip else (x, y)
+
+        # Smooth curved white silkscreen main stem
+        stem = eval_cubic([P(556, 1711), P(534, 1720), P(506, 1728), P(474, 1732)], 28)
+        draw_tapered_stroke(white_mask, stem, 3.0, 2.4, scale=scale)
+
+        # 5 short crisp white petioles + 6 plump gold oval leaves/berries cleanly attached
+        petioles_and_leaves = [
+            (P(540, 1718), P(529, 1707), P(521, 1701)),  # top-right leaf
+            (P(518, 1724), P(506, 1714), P(498, 1708)),  # top-mid leaf
+            (P(496, 1729), P(486, 1721), P(478, 1716)),  # top-left leaf
+            (P(534, 1720), P(528, 1732), P(524, 1741)),  # bottom-right leaf
+            (P(512, 1726), P(504, 1737), P(498, 1745)),  # bottom-mid leaf
+        ]
+        for s_pt, p_end, l_tip in petioles_and_leaves:
+            draw_tapered_stroke(white_mask, [s_pt, p_end], 2.4, 2.0, scale=scale)
+            draw_leaf(gold_mask, p_end, l_tip, half_w=5.2, scale=scale)
+        # Terminal gold leaf at tip of stem
+        draw_leaf(gold_mask, P(478, 1732), P(462, 1733), half_w=5.0, scale=scale)
+
+    _one(False)
+    _one(True)
+
+
+def apply_ornaments_polish(gold_mask: np.ndarray, white_mask: np.ndarray, scale: float = 2.0) -> None:
+    """Run all ornament & botanical polish passes on gold_mask and white_mask."""
+    fix_hanging_ring_and_specks(gold_mask, white_mask, scale=scale)
+    fix_pupils_and_open_rings(gold_mask, white_mask, scale=scale)
+    redraw_center_egg_flora_and_bands(gold_mask, white_mask, scale=scale)
+    redraw_hip_eggs(gold_mask, white_mask, scale=scale)
+    redraw_side_eggs(gold_mask, white_mask, scale=scale)
+    redraw_ear_eggs(gold_mask, white_mask, scale=scale)
+    redraw_cheek_buds_and_berries(gold_mask, white_mask, scale=scale)
+    redraw_paw_twig_buds(gold_mask, white_mask, scale=scale)
+    redraw_lower_belly_sprays(gold_mask, white_mask, scale=scale)
+    redraw_ankle_white_twigs(gold_mask, white_mask, scale=scale)
