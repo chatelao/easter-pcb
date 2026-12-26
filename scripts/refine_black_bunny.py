@@ -153,11 +153,10 @@ def main() -> None:
     # notch and left ear base bump are completely eliminated with exact bilateral symmetry
     clean_fg1[:, :750] = cv2.flip(clean_fg1[:, 750:], 1)
 
-    # Punch exact circular hanging hole inside gold ring (centered at 750, 319, r=31 px)
-    cv2.circle(clean_fg1, (750, 319), 31, 0, thickness=-1)
-
     # Smooth Gaussian contour at 2x so outer Edge.Cuts has zero pixel staircasing or bumps
     fg2 = cv2.resize(clean_fg1, (w1 * 2, h1 * 2), interpolation=cv2.INTER_CUBIC)
+    # Punch exact circular hanging hole at 2x centered on the exact symmetry axis (x=1500 -> 750.0 in 1x SVG)
+    cv2.circle(fg2, (1500, 638), 62, 0, thickness=-1)
     fg2 = cv2.GaussianBlur(fg2, (11, 11), 2.5)
     fg2 = (fg2 > 127).astype(np.uint8) * 255
 

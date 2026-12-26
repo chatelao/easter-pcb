@@ -520,23 +520,32 @@ def build_bunny_kicad(bunny_name: str, out_root: str = "KiCad") -> dict:
             tol = 1.1 if "silkscreen" in lid or "copper" in lid or "fr4" in lid else 1.2
         polys = extract_evenodd_polygons(le["path"], min_area_px=min_area, simplify_tol_px=tol)
 
+        is_double_sided = (bunny_name == "bunny-front-black-gold")
+        back_layer_map = {"F.Cu": "B.Cu", "F.Mask": "B.Mask", "F.SilkS": "B.SilkS"}
+
         for p_idx, (outer, holes) in enumerate(polys):
             merged_pts = bridge_holes_into_simple_poly(outer, holes)
             pts_mm = [to_mm(pt, cx, cy, scale) for pt in merged_pts]
             if len(pts_mm) < 3:
                 continue
+            pts_mm_back = [(2.0 * BOARD_CENTER_X - x, y) for x, y in pts_mm] if is_double_sided else None
             for kl in k_layers:
                 gfx_blocks.append(format_gr_poly(pts_mm, kl, f"{bunny_name}/{lid}/{kl}/{p_idx}", stroke_width=0.0))
                 poly_count += 1
+                if is_double_sided and kl in back_layer_map:
+                    bkl = back_layer_map[kl]
+                    gfx_blocks.append(format_gr_poly(pts_mm_back, bkl, f"{bunny_name}/{lid}/{bkl}/{p_idx}", stroke_width=0.0))
+                    poly_count += 1
 
-    # Add neat credit label on B.SilkS (mirrored for bottom side)
+    # Add neat credit label on B.SilkS (mirrored for bottom side) unless board is double-sided artwork
     title = bunny_name.replace("bunny-", "").replace("-", " ").title()
-    gfx_blocks.append(
-        f'  (gr_text "easter-pcb\\n{bunny_name}" (at {BOARD_CENTER_X:.2f} {BOARD_CENTER_Y + h_mm * 0.12:.2f} 0)'
-        f' (layer "B.SilkS") (tstamp {det_uuid(f"back-text/{bunny_name}")})\n'
-        f'    (effects (font (size 1.5 1.5) (thickness 0.25)) (justify mirror))\n'
-        f'  )'
-    )
+    if bunny_name != "bunny-front-black-gold":
+        gfx_blocks.append(
+            f'  (gr_text "easter-pcb\\n{bunny_name}" (at {BOARD_CENTER_X:.2f} {BOARD_CENTER_Y + h_mm * 0.12:.2f} 0)'
+            f' (layer "B.SilkS") (tstamp {det_uuid(f"back-text/{bunny_name}")})\n'
+            f'    (effects (font (size 1.5 1.5) (thickness 0.25)) (justify mirror))\n'
+            f'  )'
+        )
 
     def user_layer_line(idx: int) -> str:
         uname = f"User.{idx}"
@@ -573,6 +582,22 @@ def build_bunny_kicad(bunny_name: str, out_root: str = "KiCad") -> dict:
         for i in range(1, 6)
     ])
 
+    stackup_block = ""
+    if bunny_name == "bunny-front-black-gold":
+        stackup_block = """    (stackup
+      (layer "F.SilkS" (type "Top Silk Screen") (color "#e8ebee"))
+      (layer "F.Paste" (type "Top Solder Paste"))
+      (layer "F.Mask" (type "Top Solder Mask") (color "#0c0c10cc") (thickness 0.01))
+      (layer "F.Cu" (type "copper") (thickness 0.07))
+      (layer "dielectric 1" (type "core") (thickness 1.46) (material "FR4") (epsilon_r 4.5) (loss_tangent 0.02))
+      (layer "B.Cu" (type "copper") (thickness 0.07))
+      (layer "B.Mask" (type "Bottom Solder Mask") (color "#0c0c10cc") (thickness 0.01))
+      (layer "B.Paste" (type "Bottom Solder Paste"))
+      (layer "B.SilkS" (type "Bottom Silk Screen") (color "#e8ebee"))
+      (copper_finish "ENIG")
+    )
+"""
+
     pcb = f"""(kicad_pcb (version 20221018) (generator pcbnew)
 
   (general
@@ -594,7 +619,7 @@ def build_bunny_kicad(bunny_name: str, out_root: str = "KiCad") -> dict:
   )
 
   (setup
-    (pad_to_mask_clearance 0)
+{stackup_block}    (pad_to_mask_clearance 0)
     (pcbplotparams
       (layerselection 0x00010fc_ffffffff)
       (plot_on_all_layers_selection 0x0000000_00000000)
