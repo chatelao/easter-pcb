@@ -19,9 +19,27 @@ def is_light_hex(hex_color: str) -> bool:
     return lum > 145
 
 
+PREFERRED_ORDER = [
+    "bunny-front-black-gold",
+    "bunny-side-white-floral",
+    "bunny-side-purple-gold",
+    "bunny-side-white-geometric",
+    "bunny-side-yellow-chicks",
+]
+
+
 def collect_data() -> list[dict]:
     data = []
-    for img in sorted(glob.glob("Images/*.jpg")):
+    imgs = sorted(
+        glob.glob("Images/*.jpg"),
+        key=lambda p: (
+            PREFERRED_ORDER.index(os.path.splitext(os.path.basename(p))[0])
+            if os.path.splitext(os.path.basename(p))[0] in PREFERRED_ORDER
+            else len(PREFERRED_ORDER),
+            p,
+        ),
+    )
+    for img in imgs:
         name = os.path.splitext(os.path.basename(img))[0]
         svg = f"SVG/{name}.svg"
         if not os.path.exists(svg):

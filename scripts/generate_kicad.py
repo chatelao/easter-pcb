@@ -485,7 +485,7 @@ def build_bunny_kicad(bunny_name: str, out_root: str = "KiCad") -> dict:
 
     # Compute scale & centering from edge-cuts silhouette
     edge_entry = next(le for le in layer_entries if le["id"] == "edge-cuts")
-    edge_tol = 0.65 if bunny_name == "bunny-front-black-gold" else 1.0
+    edge_tol = 0.65 if bunny_name in ("bunny-front-black-gold", "bunny-side-white-floral") else 1.0
     edge_polys = extract_evenodd_polygons(edge_entry["path"], min_area_px=150.0, simplify_tol_px=edge_tol)
     cx, cy, scale, w_mm, h_mm = compute_board_transform(edge_polys)
 
@@ -512,9 +512,9 @@ def build_bunny_kicad(bunny_name: str, out_root: str = "KiCad") -> dict:
                     line_count += len(hlines)
             continue
 
-        # Artwork layers: tighter tolerance on black bunny for smooth curves
+        # Artwork layers: tighter tolerance on refined bunnies for smooth curves
         min_area = 10.0 if lid != "soldermask" else 200.0
-        if bunny_name == "bunny-front-black-gold":
+        if bunny_name in ("bunny-front-black-gold", "bunny-side-white-floral"):
             tol = 0.55
         else:
             tol = 1.1 if "silkscreen" in lid or "copper" in lid or "fr4" in lid else 1.2
@@ -594,6 +594,21 @@ def build_bunny_kicad(bunny_name: str, out_root: str = "KiCad") -> dict:
       (layer "B.Mask" (type "Bottom Solder Mask") (color "#0c0c10cc") (thickness 0.01))
       (layer "B.Paste" (type "Bottom Solder Paste"))
       (layer "B.SilkS" (type "Bottom Silk Screen") (color "#e8ebee"))
+      (copper_finish "ENIG")
+    )
+"""
+
+    elif bunny_name == "bunny-side-white-floral":
+        stackup_block = """    (stackup
+      (layer "F.SilkS" (type "Top Silk Screen") (color "#2d2822"))
+      (layer "F.Paste" (type "Top Solder Paste"))
+      (layer "F.Mask" (type "Top Solder Mask") (color "#e6e8e4") (thickness 0.01))
+      (layer "F.Cu" (type "copper") (thickness 0.035))
+      (layer "dielectric 1" (type "core") (thickness 1.51) (material "FR4") (epsilon_r 4.5) (loss_tangent 0.02))
+      (layer "B.Cu" (type "copper") (thickness 0.035))
+      (layer "B.Mask" (type "Bottom Solder Mask") (color "#e6e8e4") (thickness 0.01))
+      (layer "B.Paste" (type "Bottom Solder Paste"))
+      (layer "B.SilkS" (type "Bottom Silk Screen") (color "#2d2822"))
       (copper_finish "ENIG")
     )
 """
