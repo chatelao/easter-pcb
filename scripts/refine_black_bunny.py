@@ -203,75 +203,16 @@ def main() -> None:
     # Prevent overlap where white might have closed onto gold
     white_mask[gold_mask > 0] = 0
 
-    # 5. Extract buried copper-under-mask relief traces via FFT directional heightfield integration
-    #    In the original photo, top-left lighting produces shading S ~ -(lx*dZ/dx + ly*dZ/dy).
-    #    Inverting this PDE in Fourier space turns noisy highlight/shadow pairs into smooth, solid
-    #    botanical domes, and bilateral symmetry averaging removes directional lighting asymmetry.
-    gray1 = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY).astype(np.float32)
-    gw1 = cv2.resize(cv2.bitwise_or(gold_mask, white_mask), (w1, h1), interpolation=cv2.INTER_AREA)
-    gw1 = (gw1 > 40).astype(np.uint8) * 255
+    # 5. Build razor-sharp parametric cubic-Bezier botanical ornaments for the buried
+    #    copper-under-mask relief layer, safely clipped away from gold/white artwork.
+    from buried_ornaments_black_bunny import build_buried_ornaments_mask
 
-    k_edge = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (35, 35))
-    k_gw = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))
-    black_zone1 = cv2.erode(clean_fg1, k_edge) & cv2.bitwise_not(cv2.dilate(gw1, k_gw))
-
-    # Exclude upper ear bevels & forehead top rim (y < 670) and the two smooth matte eyeballs
-    black_zone1[:670, :] = 0
-    cv2.ellipse(black_zone1, (608, 835), (46, 66), -10, 0, 360, 0, -1)
-    cv2.ellipse(black_zone1, (892, 835), (46, 66), 10, 0, 360, 0, -1)
-
-    bz_f = (black_zone1 > 0).astype(np.float32)
-    g_smooth1 = cv2.GaussianBlur(gray1, (3, 3), 0.8)
-    local_mean1 = cv2.GaussianBlur(g_smooth1 * bz_f, (0, 0), 16.0) / (cv2.GaussianBlur(bz_f, (0, 0), 16.0) + 1e-6)
-    shading1 = np.clip((g_smooth1 - local_mean1) * bz_f, -18.0, 24.0)
-
-    Fy = np.fft.fftfreq(h1)[:, None] * 2.0 * np.pi
-    Fx = np.fft.fftfreq(w1)[None, :] * 2.0 * np.pi
-    F2 = Fx * Fx + Fy * Fy
-
-    lx, ly = -0.28, -0.96
-    proj = lx * Fx + ly * Fy
-    denom = proj * proj + 0.015 + 0.08 * (F2 * F2)
-    Z_fft = (1j * proj * np.fft.fft2(shading1)) / denom
-    Z_fft *= F2 / (F2 + 0.002)
-    Z_pos = np.clip(np.real(np.fft.ifft2(Z_fft)).astype(np.float32), 0.0, None) * bz_f
-
-    # Bilateral symmetry average around exact bunny vertical centerline
-    xs_fg = np.where(clean_fg1 > 0)[1]
-    x0 = 0.5 * (xs_fg.min() + xs_fg.max())
-    Z_flip = cv2.flip(Z_pos, 1)
-    dx_shift = int(round(2.0 * x0 - w1))
-    if dx_shift != 0:
-        Z_flip = cv2.warpAffine(Z_flip, np.float32([[1, 0, dx_shift], [0, 1, 0]]), (w1, h1))
-    Z_sym = 0.5 * (Z_pos + Z_flip) * bz_f
-
-    # Upscale smooth heightfield 2x and apply hysteresis thresholding so thin stems & spirals stay connected
-    Z2 = cv2.resize(Z_sym, (w1 * 2, h1 * 2), interpolation=cv2.INTER_CUBIC)
-    Z2 = cv2.GaussianBlur(Z2, (5, 5), 1.4)
-
-    vals = Z_sym[black_zone1 > 0]
-    thr_hi = float(np.percentile(vals, 87.0))
-    thr_lo = float(np.percentile(vals, 78.0))
-    seed_mask = (Z2 > thr_hi).astype(np.uint8)
-    grow_mask = (Z2 > thr_lo).astype(np.uint8)
-
-    # Keep only grow_mask components that contain a strong seed peak
-    num_g, labels_g, stats_g, _ = cv2.connectedComponentsWithStats(grow_mask, connectivity=8)
-    buried2 = np.zeros_like(fg2)
-    for i in range(1, num_g):
-        if stats_g[i, cv2.CC_STAT_AREA] < 140:
-            continue
-        comp = labels_g == i
-        if np.any(seed_mask[comp]):
-            buried2[comp] = 255
-
-    k5_2 = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
-    buried2 = cv2.morphologyEx(buried2, cv2.MORPH_OPEN, k5_2)
-    buried2 = cv2.morphologyEx(buried2, cv2.MORPH_CLOSE, k5_2)
-    buried2 = remove_small_components(buried2, min_area=180)
+    buried2 = build_buried_ornaments_mask(w1=w1, h1=h1, scale=2)
+    # Keep a clean ~3px (at 2x) clearance around gold and white artwork so shapes never collide
+    k_clr = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
+    gw_dil2 = cv2.dilate(cv2.bitwise_or(gold_mask, white_mask), k_clr)
     buried2 = cv2.bitwise_and(buried2, fg2)
-    buried2[gold_mask > 0] = 0
-    buried2[white_mask > 0] = 0
+    buried2[gw_dil2 > 0] = 0
 
     fg_area = int(np.count_nonzero(fg2))
     print(f"2x silhouette area: {fg_area} px")
@@ -281,7 +222,7 @@ def main() -> None:
 
     # 6. Trace each layer with potrace at 2x resolution & scale transform back to 1500x2000
     base_tf, base_paths = potrace_mask(fg2, turdsize=40, alphamax=1.0, opttolerance=0.15)
-    buried_tf, buried_paths = potrace_mask(buried2, turdsize=45, alphamax=1.2, opttolerance=0.35)
+    buried_tf, buried_paths = potrace_mask(buried2, turdsize=12, alphamax=0.85, opttolerance=0.15)
     gold_tf, gold_paths = potrace_mask(gold_mask, turdsize=12, alphamax=1.0, opttolerance=0.15)
     white_tf, white_paths = potrace_mask(white_mask, turdsize=10, alphamax=1.0, opttolerance=0.15)
 
