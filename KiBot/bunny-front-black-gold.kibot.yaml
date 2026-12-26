@@ -20,7 +20,7 @@ outputs:
       wait_render: -300
       no_virtual: true
       subtract_mask_from_silk: false
-      solder_mask: "#141418"
+      solder_mask: "#0c0c10cc"
       silk: "#e8ebee"
       copper: "#b89038"
       board: "#332b16"
@@ -41,7 +41,7 @@ outputs:
       ray_tracing: false
       no_virtual: true
       subtract_mask_from_silk: false
-      solder_mask: "#141418"
+      solder_mask: "#0c0c10cc"
       silk: "#e8ebee"
       copper: "#b89038"
       board: "#332b16"
