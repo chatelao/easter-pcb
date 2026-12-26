@@ -24,7 +24,6 @@ PREFERRED_ORDER = [
     "bunny-side-white-floral",
     "bunny-side-purple-gold",
     "bunny-side-white-geometric",
-    "bunny-side-yellow-chicks",
 ]
 
 

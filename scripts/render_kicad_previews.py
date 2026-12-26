@@ -34,7 +34,6 @@ DEFAULT_COLORS = {
 
 EDGE_COLORS = {
     "bunny-side-purple-gold": "#ffdd55",
-    "bunny-side-yellow-chicks": "#222222",
 }
 
 
@@ -186,14 +185,7 @@ def render_pcb(bunny_name: str, out_dir: str = "KiCad/previews", width_px: int =
     height_px = int(round(width_px / target_ratio))
 
     # Draw copper-under-mask / exposed-FR4 / ENIG gold / silkscreen / User layers in realistic stack order
-    # Note: for boards with BOTH fr4-exposed and copper-gold, F.Mask has FR4 windows too — draw F.Cu beneath F.Mask
-    # for purple-gold (relief) and yellow-chicks.
-    if bunny_name == "bunny-side-yellow-chicks":
-        # For yellow-chicks, F.Mask contains both FR4 windows and copper-gold openings.
-        # Drawing F.Mask first (FR4 tint) then F.Cu (gold) preserves exact visual contrast!
-        order = ["Eco1.User", "F.Mask", "F.Cu", "F.SilkS", "User.1", "User.2", "User.3", "User.4", "User.5"]
-    else:
-        order = ["Eco1.User", "F.Cu", "F.Mask", "F.SilkS", "User.1", "User.2", "User.3", "User.4", "User.5"]
+    order = ["Eco1.User", "F.Cu", "F.Mask", "F.SilkS", "User.1", "User.2", "User.3", "User.4", "User.5"]
 
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vx:.2f} {vy:.2f} {vw:.2f} {vh:.2f}" width="{width_px}" height="{height_px}">',

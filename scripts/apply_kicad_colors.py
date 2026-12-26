@@ -24,11 +24,6 @@ PALETTES = {
         "silk": "#1e1e22", "silk_name": "Black",
         "copper": "#9a7020", "board": "#8e7634",
     },
-    "bunny-side-yellow-chicks": {
-        "mask": "#c99612", "mask_name": "Yellow",
-        "silk": "#221a10", "silk_name": "Black",
-        "copper": "#b09040", "board": "#a48636",
-    },
 }
 
 
