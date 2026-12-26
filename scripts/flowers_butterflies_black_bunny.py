@@ -143,7 +143,7 @@ def stamp_butterfly(
     scale: float = 2.0,
     mirror: bool = True,
 ):
-    """Draw a crisp, anatomically clean cubic-Bezier butterfly with veined wing cutouts."""
+    """Draw a lovely, lush folk-art cubic-Bezier butterfly with full classic wings & delicate markings."""
     def _one(c, ang_d):
         cx, cy = c
         rad = math.radians(ang_d)
@@ -155,56 +155,68 @@ def stamp_butterfly(
             y = cy + (lx * sa + ly * ca) * size
             return (int(round(x * scale)), int(round(y * scale)))
 
-        def fill_local(pts_local, val=255):
+        def fill_local(pts_local, val=255, target=None):
+            buf = gold_mask if target is None else target
             arr = np.array([xform(px, py) for px, py in pts_local], dtype=np.int32)
-            cv2.fillPoly(gold_mask, [arr], val, lineType=cv2.LINE_AA)
+            cv2.fillPoly(buf, [arr], val, lineType=cv2.LINE_AA)
 
         def stroke_local(pts_local, w_1x: float, val=255):
             w_px = max(2, int(round(w_1x * size * scale)))
             for i in range(len(pts_local) - 1):
                 cv2.line(gold_mask, xform(*pts_local[i]), xform(*pts_local[i + 1]), val, thickness=w_px, lineType=cv2.LINE_AA)
 
-        # 1. Symmetrical left & right wings (graceful swept forewing + rounded hindwing)
+        # 1. Symmetrical left & right wings (classic lush butterfly silhouette — never hook-like!)
         for s in (-1.0, 1.0):
-            # Forewing outer contour (sleek swept upper wing)
-            fw_top = eval_cubic(((s * 2.5, -10), (s * 14, -46), (s * 42, -48), (s * 43, -24)), 30)
-            fw_out = eval_cubic(((s * 43, -24), (s * 44, -4), (s * 26, 6), (s * 3.0, 2)), 26)
-            fill_local(fw_top + fw_out[1:], 255)
+            # Forewing: sweeps gracefully outward & upward into a broad, soft rounded apex,
+            # then curves gently inward to meet the thorax cleanly
+            fw_lead = eval_cubic(((s * 2.5, -10), (s * 16, -29), (s * 38, -36), (s * 45, -21)), 30)
+            fw_outer = eval_cubic(((s * 45, -21), (s * 49, -7), (s * 39, 5), (s * 24, 5.5)), 24)
+            fw_inner = eval_cubic(((s * 24, 5.5), (s * 14, 5.5), (s * 7, 3.5), (s * 3.0, 1.0)), 16)
+            fill_local(fw_lead + fw_outer[1:] + fw_inner[1:], 255)
 
-            # Hindwing outer contour (graceful rounded lower wing)
-            hw_out = eval_cubic(((s * 3.0, 2), (s * 27, 6), (s * 32, 24), (s * 19, 36)), 24)
-            hw_bot = eval_cubic(((s * 19, 36), (s * 10, 42), (s * 4.5, 29), (s * 2.5, 11)), 22)
-            fill_local(hw_out + hw_bot[1:], 255)
+            # Hindwing: plump, scalloped-rounded lower wing forming the classic butterfly hourglass
+            hw_outer = eval_cubic(((s * 3.0, 2.5), (s * 23, 5.5), (s * 32, 16), (s * 25, 29)), 24)
+            hw_tail = eval_cubic(((s * 25, 29), (s * 19, 38), (s * 9, 36), (s * 5.0, 24)), 22)
+            hw_in = eval_cubic(((s * 5.0, 24), (s * 3.2, 17), (s * 2.5, 10), (s * 3.0, 2.5)), 14)
+            fill_local(hw_outer + hw_tail[1:] + hw_in[1:], 255)
 
-            # Crisp teardrop window cutouts inside forewing (leaving sleek gold veins!)
-            cut1 = eval_cubic(((s * 10, -12), (s * 18, -32), (s * 32, -36), (s * 33, -25)), 20) + \
-                   eval_cubic(((s * 33, -25), (s * 33, -16), (s * 21, -12), (s * 10, -12)), 20)[1:]
-            fill_local(cut1, 0)
+            # Delicate, compact dark teardrop accents (keep generous solid gold around them!)
+            # Upper forewing teardrop
+            t1 = eval_cubic(((s * 14, -12), (s * 22, -23), (s * 31, -24), (s * 32, -18)), 18) + \
+                 eval_cubic(((s * 32, -18), (s * 32, -13), (s * 22, -11), (s * 14, -12)), 18)[1:]
+            fill_local(t1, 0)
 
-            cut2 = eval_cubic(((s * 11, -5), (s * 23, -11), (s * 33, -11), (s * 30, -3)), 18) + \
-                   eval_cubic(((s * 30, -3), (s * 26, 2), (s * 15, 1), (s * 11, -5)), 18)[1:]
-            fill_local(cut2, 0)
+            # Lower forewing slender accent teardrop
+            t2 = eval_cubic(((s * 15, -4), (s * 23, -8), (s * 30, -7), (s * 29, -2.5)), 16) + \
+                 eval_cubic(((s * 29, -2.5), (s * 26, 0.5), (s * 19, -0.5), (s * 15, -4)), 16)[1:]
+            fill_local(t2, 0)
 
+            # Subtle dark wing-tip jewel dot on the larger inner butterflies
             if ornate:
-                p_tip = xform(s * 36.5, -26.5)
-                cv2.circle(gold_mask, p_tip, max(1, int(round(1.9 * size * scale))), 0, -1, lineType=cv2.LINE_AA)
+                cv2.circle(gold_mask, xform(s * 38.0, -18.0), max(1, int(round(2.3 * size * scale))), 0, -1, lineType=cv2.LINE_AA)
+                cv2.circle(gold_mask, xform(s * 35.5, -7.5), max(1, int(round(1.9 * size * scale))), 0, -1, lineType=cv2.LINE_AA)
 
-            # Crisp teardrop window cutout inside hindwing
-            hcut1 = eval_cubic(((s * 9, 8), (s * 20, 11), (s * 23, 22), (s * 17, 28)), 18) + \
-                    eval_cubic(((s * 17, 28), (s * 11, 31), (s * 8, 20), (s * 9, 8)), 18)[1:]
-            fill_local(hcut1, 0)
+            # Single dainty teardrop eye-spot inside each hindwing
+            ht = eval_cubic(((s * 11, 11), (s * 19, 13), (s * 21, 20), (s * 16, 25)), 16) + \
+                 eval_cubic(((s * 16, 25), (s * 12, 26), (s * 9.5, 19), (s * 11, 11)), 16)[1:]
+            fill_local(ht, 0)
 
-        # 2. Sleek tapered body (head + thorax + abdomen)
-        body_l = eval_cubic(((0, -17), (-4.4, -10), (-3.8, 11), (0, 28)), 22)
-        body_r = eval_cubic(((0, 28), (3.8, 11), (4.4, -10), (0, -17)), 22)
-        fill_local(body_l + body_r[1:], 255)
-        cv2.circle(gold_mask, xform(0, -17.5), max(1, int(round(3.8 * size * scale))), 255, -1, lineType=cv2.LINE_AA)
-
-        # 3. Continuous, graceful curved antennae with rounded club tips
+        # 2. Delicate dark separation groove along the thorax so wings read as distinct from the body
         for s in (-1.0, 1.0):
-            ant = eval_cubic(((s * 1.2, -17.5), (s * 3.8, -29), (s * 9.5, -36), (s * 14.5, -35)), 20)
-            stroke_local(ant, 2.3, 255)
-            cv2.circle(gold_mask, xform(s * 14.5, -35), max(1, int(round(2.4 * size * scale))), 255, -1, lineType=cv2.LINE_AA)
+            groove = eval_cubic(((s * 4.2, -10), (s * 4.6, 0), (s * 3.8, 12), (s * 2.8, 20)), 14)
+            stroke_local(groove, 1.5, 0)
+
+        # 3. Sleek tapered body (rounded head + sculpted thorax + tapering abdomen)
+        body_l = eval_cubic(((0, -16), (-3.8, -9), (-3.4, 9), (0, 27)), 22)
+        body_r = eval_cubic(((0, 27), (3.4, 9), (3.8, -9), (0, -16)), 22)
+        fill_local(body_l + body_r[1:], 255)
+        cv2.circle(gold_mask, xform(0, -17.0), max(1, int(round(3.6 * size * scale))), 255, -1, lineType=cv2.LINE_AA)
+
+        # 4. Graceful sweeping antennae curling gently outward with dainty club tips
+        for s in (-1.0, 1.0):
+            ant = eval_cubic(((s * 1.2, -17.5), (s * 3.5, -28), (s * 9.5, -34), (s * 15.0, -32)), 20)
+            stroke_local(ant, 2.1, 255)
+            cv2.circle(gold_mask, xform(s * 15.0, -32), max(1, int(round(2.3 * size * scale))), 255, -1, lineType=cv2.LINE_AA)
 
     _one(center, angle_deg)
     if mirror:
