@@ -122,6 +122,17 @@ def stamp_gold_daisy(
         _one(mirror_pt(center))
 
 
+def erase_butterfly_region(gold_mask: np.ndarray, white_mask: np.ndarray, poly_1x, scale: float = 2.0, mirror: bool = True):
+    """Erase all pixels inside an exact polygon (and mirrored polygon) so zero old wing/antenna remnants survive."""
+    def _one(pts):
+        arr = np.array([[int(round(px * scale)), int(round(py * scale))] for px, py in pts], dtype=np.int32)
+        cv2.fillPoly(gold_mask, [arr], 0)
+        cv2.fillPoly(white_mask, [arr], 0)
+    _one(poly_1x)
+    if mirror:
+        _one([mirror_pt(p) for p in poly_1x])
+
+
 def stamp_butterfly(
     gold_mask: np.ndarray,
     white_mask: np.ndarray,
@@ -149,65 +160,51 @@ def stamp_butterfly(
             cv2.fillPoly(gold_mask, [arr], val, lineType=cv2.LINE_AA)
 
         def stroke_local(pts_local, w_1x: float, val=255):
-            w_px = max(1, int(round(w_1x * size * scale)))
+            w_px = max(2, int(round(w_1x * size * scale)))
             for i in range(len(pts_local) - 1):
                 cv2.line(gold_mask, xform(*pts_local[i]), xform(*pts_local[i + 1]), val, thickness=w_px, lineType=cv2.LINE_AA)
 
-        # Clear old blobby butterfly region cleanly using a tight rotated ellipse
-        cv2.ellipse(
-            gold_mask,
-            (int(round(cx * scale)), int(round(cy * scale))),
-            (int(round(39 * size * scale)), int(round(44 * size * scale))),
-            ang_d, 0, 360, 0, -1,
-        )
-        cv2.ellipse(
-            white_mask,
-            (int(round(cx * scale)), int(round(cy * scale))),
-            (int(round(39 * size * scale)), int(round(44 * size * scale))),
-            ang_d, 0, 360, 0, -1,
-        )
-
-        # 1. Symmetrical left & right wings (solid silhouette first, then crisp vein cutouts!)
+        # 1. Symmetrical left & right wings (graceful swept forewing + rounded hindwing)
         for s in (-1.0, 1.0):
-            # Forewing outer contour
-            fw_top = eval_cubic(((s * 2.5, -10), (s * 16, -42), (s * 41, -43), (s * 42, -22)), 28)
-            fw_out = eval_cubic(((s * 42, -22), (s * 43, -4), (s * 27, 6), (s * 3.0, 2)), 24)
+            # Forewing outer contour (sleek swept upper wing)
+            fw_top = eval_cubic(((s * 2.5, -10), (s * 14, -46), (s * 42, -48), (s * 43, -24)), 30)
+            fw_out = eval_cubic(((s * 43, -24), (s * 44, -4), (s * 26, 6), (s * 3.0, 2)), 26)
             fill_local(fw_top + fw_out[1:], 255)
 
-            # Hindwing outer contour
-            hw_out = eval_cubic(((s * 3.0, 2), (s * 27, 6), (s * 31, 24), (s * 19, 34)), 24)
-            hw_bot = eval_cubic(((s * 19, 34), (s * 10, 40), (s * 4.5, 28), (s * 2.5, 10)), 22)
+            # Hindwing outer contour (graceful rounded lower wing)
+            hw_out = eval_cubic(((s * 3.0, 2), (s * 27, 6), (s * 32, 24), (s * 19, 36)), 24)
+            hw_bot = eval_cubic(((s * 19, 36), (s * 10, 42), (s * 4.5, 29), (s * 2.5, 11)), 22)
             fill_local(hw_out + hw_bot[1:], 255)
 
             # Crisp teardrop window cutouts inside forewing (leaving sleek gold veins!)
-            cut1 = eval_cubic(((s * 10, -11), (s * 18, -28), (s * 31, -32), (s * 32, -23)), 18) + \
-                   eval_cubic(((s * 32, -23), (s * 32, -15), (s * 21, -11), (s * 10, -11)), 18)[1:]
+            cut1 = eval_cubic(((s * 10, -12), (s * 18, -32), (s * 32, -36), (s * 33, -25)), 20) + \
+                   eval_cubic(((s * 33, -25), (s * 33, -16), (s * 21, -12), (s * 10, -12)), 20)[1:]
             fill_local(cut1, 0)
 
-            cut2 = eval_cubic(((s * 11, -5), (s * 23, -10), (s * 32, -10), (s * 29, -3)), 16) + \
-                   eval_cubic(((s * 29, -3), (s * 26, 2), (s * 15, 1), (s * 11, -5)), 16)[1:]
+            cut2 = eval_cubic(((s * 11, -5), (s * 23, -11), (s * 33, -11), (s * 30, -3)), 18) + \
+                   eval_cubic(((s * 30, -3), (s * 26, 2), (s * 15, 1), (s * 11, -5)), 18)[1:]
             fill_local(cut2, 0)
 
             if ornate:
-                p_tip = xform(s * 35.5, -24.0)
-                cv2.circle(gold_mask, p_tip, max(1, int(round(1.8 * size * scale))), 0, -1, lineType=cv2.LINE_AA)
+                p_tip = xform(s * 36.5, -26.5)
+                cv2.circle(gold_mask, p_tip, max(1, int(round(1.9 * size * scale))), 0, -1, lineType=cv2.LINE_AA)
 
             # Crisp teardrop window cutout inside hindwing
-            hcut1 = eval_cubic(((s * 9, 8), (s * 20, 11), (s * 22, 21), (s * 17, 26)), 16) + \
-                    eval_cubic(((s * 17, 26), (s * 11, 29), (s * 8, 19), (s * 9, 8)), 16)[1:]
+            hcut1 = eval_cubic(((s * 9, 8), (s * 20, 11), (s * 23, 22), (s * 17, 28)), 18) + \
+                    eval_cubic(((s * 17, 28), (s * 11, 31), (s * 8, 20), (s * 9, 8)), 18)[1:]
             fill_local(hcut1, 0)
 
         # 2. Sleek tapered body (head + thorax + abdomen)
-        body_l = eval_cubic(((0, -16), (-4.2, -10), (-3.8, 10), (0, 26)), 20)
-        body_r = eval_cubic(((0, 26), (3.8, 10), (4.2, -10), (0, -16)), 20)
+        body_l = eval_cubic(((0, -17), (-4.4, -10), (-3.8, 11), (0, 28)), 22)
+        body_r = eval_cubic(((0, 28), (3.8, 11), (4.4, -10), (0, -17)), 22)
         fill_local(body_l + body_r[1:], 255)
-        cv2.circle(gold_mask, xform(0, -16.5), max(1, int(round(3.6 * size * scale))), 255, -1, lineType=cv2.LINE_AA)
+        cv2.circle(gold_mask, xform(0, -17.5), max(1, int(round(3.8 * size * scale))), 255, -1, lineType=cv2.LINE_AA)
 
-        # 3. Graceful curved antennae with tiny rounded club tips
+        # 3. Continuous, graceful curved antennae with rounded club tips
         for s in (-1.0, 1.0):
-            ant = eval_cubic(((s * 1.5, -18), (s * 4, -29), (s * 10, -35), (s * 14, -34)), 18)
-            stroke_local(ant, 1.9, 255)
-            cv2.circle(gold_mask, xform(s * 14, -34), max(1, int(round(2.1 * size * scale))), 255, -1, lineType=cv2.LINE_AA)
+            ant = eval_cubic(((s * 1.2, -17.5), (s * 3.8, -29), (s * 9.5, -36), (s * 14.5, -35)), 20)
+            stroke_local(ant, 2.3, 255)
+            cv2.circle(gold_mask, xform(s * 14.5, -35), max(1, int(round(2.4 * size * scale))), 255, -1, lineType=cv2.LINE_AA)
 
     _one(center, angle_deg)
     if mirror:
@@ -217,9 +214,19 @@ def stamp_butterfly(
 def apply_flowers_and_butterflies(gold_mask: np.ndarray, white_mask: np.ndarray, scale: int = 2) -> None:
     """In-place crisp parametric replacement of all flowers and butterflies on gold & white masks."""
 
-    # 1. All 4 Gold Butterflies (2 pairs flanking the chest egg, cleanly clear of egg rim)
-    stamp_butterfly(gold_mask, white_mask, center=(551, 1168), angle_deg=32.0, size=0.78, ornate=False, scale=scale, mirror=True)
-    stamp_butterfly(gold_mask, white_mask, center=(630, 1189), angle_deg=26.0, size=0.87, ornate=True, scale=scale, mirror=True)
+    # 1. Cleanly erase 100% of the old auto-traced butterflies (leaving adjacent dots, egg rim & bows intact)
+    # Left outer butterfly polygon (stays clear of lace at left, dot at (591,1126), and bow below at y>1200)
+    erase_butterfly_region(gold_mask, white_mask, [
+        (518, 1114), (580, 1118), (598, 1152), (576, 1200), (520, 1196), (512, 1156),
+    ], scale=scale, mirror=True)
+    # Left inner butterfly polygon (stays clear of dot at (591,1126), egg rim at right x>676, and dot at (599,1235))
+    erase_butterfly_region(gold_mask, white_mask, [
+        (598, 1124), (674, 1134), (689, 1168), (660, 1222), (632, 1244), (586, 1216), (590, 1162),
+    ], scale=scale, mirror=True)
+
+    # Stamp all 4 crisp Gold Butterflies (2 symmetrical pairs flanking the chest egg)
+    stamp_butterfly(gold_mask, white_mask, center=(551, 1162), angle_deg=31.0, size=0.82, ornate=False, scale=scale, mirror=True)
+    stamp_butterfly(gold_mask, white_mask, center=(630, 1188), angle_deg=27.0, size=0.92, ornate=True, scale=scale, mirror=True)
 
     # 2. All 15 White-Petal / Gold-Center Daisies
     white_daisies = [
