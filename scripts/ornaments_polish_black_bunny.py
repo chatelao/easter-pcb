@@ -822,37 +822,47 @@ def redraw_lower_belly_sprays(gold_mask: np.ndarray, white_mask: np.ndarray, sca
 
 
 def redraw_ankle_white_twigs(gold_mask: np.ndarray, white_mask: np.ndarray, scale: float = 2.0):
-    """Replace jagged white-stemmed twigs above both ankles with smooth white stems & crisp gold leaves."""
+    """Clear all broken remnants in the ankle pocket and draw a harmonic white-stemmed sprig + crisp gold rings."""
+    # Surgical clear polygon strictly between hip egg rim, outer white lace, foot top bar, and lower rosette
     clear_left = np.array([
-        [458, 1712], [536, 1692], [564, 1712], [534, 1748], [462, 1746]
+        [423, 1702], [452, 1706], [488, 1704], [520, 1684], [543, 1662],
+        [578, 1696], [568, 1744], [536, 1752], [462, 1750], [451, 1734]
     ], dtype=np.float32)
 
     for flip in (False, True):
         pts = [mirror_pt(p) if flip else p for p in clear_left]
         cv2.fillPoly(gold_mask, [to_px(pts, scale)], 0)
         cv2.fillPoly(white_mask, [to_px(pts, scale)], 0)
+        for fleck, r in [((434.0, 1700.0), 7.5), ((540.0, 1664.0), 8.5)]:
+            fp = mirror_pt(fleck) if flip else fleck
+            cv2.circle(gold_mask, (int(round(fp[0] * scale)), int(round(fp[1] * scale))), int(round(r * scale)), 0, -1)
 
     def _one(flip: bool):
         def P(x, y):
             return mirror_pt((x, y)) if flip else (x, y)
 
-        # Smooth curved white silkscreen main stem
-        stem = eval_cubic([P(556, 1711), P(534, 1720), P(506, 1728), P(474, 1732)], 28)
-        draw_tapered_stroke(white_mask, stem, 3.0, 2.4, scale=scale)
+        # 1. Three crisp, graduated open gold rings nestled cleanly along the hip egg curve
+        draw_open_ring(gold_mask, P(438.0, 1712.0), r_out=4.6, r_in=1.8, scale=scale, clear_r=5.2)
+        draw_open_ring(gold_mask, P(456.0, 1718.0), r_out=5.4, r_in=2.2, scale=scale, clear_r=6.0)
+        draw_open_ring(gold_mask, P(536.0, 1679.0), r_out=5.8, r_in=2.4, scale=scale, clear_r=6.5)
 
-        # 5 short crisp white petioles + 6 plump gold oval leaves/berries cleanly attached
+        # 2. Single continuous, gracefully curving white silkscreen main stem (zero detached dashes!)
+        stem = eval_cubic([P(566, 1706), P(538, 1722), P(506, 1732), P(474, 1735)], 32)
+        draw_tapered_stroke(white_mask, stem, 2.2, 3.0, scale=scale)
+
+        # 3. Balanced alternating crisp white petioles + plump gold oval leaves cleanly anchored
         petioles_and_leaves = [
-            (P(540, 1718), P(529, 1707), P(521, 1701)),  # top-right leaf
-            (P(518, 1724), P(506, 1714), P(498, 1708)),  # top-mid leaf
-            (P(496, 1729), P(486, 1721), P(478, 1716)),  # top-left leaf
-            (P(534, 1720), P(528, 1732), P(524, 1741)),  # bottom-right leaf
-            (P(512, 1726), P(504, 1737), P(498, 1745)),  # bottom-mid leaf
+            (P(545, 1718), P(535, 1708), P(523, 1699)),  # upper-right leaf
+            (P(520, 1728), P(510, 1719), P(498, 1712)),  # upper-mid leaf
+            (P(494, 1733), P(485, 1726), P(475, 1721)),  # upper-left leaf
+            (P(536, 1722), P(530, 1734), P(524, 1745)),  # lower-right leaf
+            (P(511, 1731), P(504, 1741), P(497, 1749)),  # lower-mid leaf
         ]
         for s_pt, p_end, l_tip in petioles_and_leaves:
             draw_tapered_stroke(white_mask, [s_pt, p_end], 2.4, 2.0, scale=scale)
-            draw_leaf(gold_mask, p_end, l_tip, half_w=5.2, scale=scale)
-        # Terminal gold leaf at tip of stem
-        draw_leaf(gold_mask, P(478, 1732), P(462, 1733), half_w=5.0, scale=scale)
+            draw_leaf(gold_mask, p_end, l_tip, half_w=5.0, scale=scale)
+        # Terminal gold leaf cleanly continuing stem axis, well clear of the foot bar
+        draw_leaf(gold_mask, P(476, 1735), P(459, 1734), half_w=4.8, scale=scale)
 
     _one(False)
     _one(True)
