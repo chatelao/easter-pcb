@@ -400,7 +400,7 @@ def redraw_center_egg_flora_and_bands(gold_mask: np.ndarray, white_mask: np.ndar
 
 
 # ---------------------------------------------------------------------------
-# 3. Helper for curved rotated bands inside tilted eggs (hip, side, ear eggs)
+# 3. True parametric ovoid egg engine (complete rim + seamless interior bands)
 # ---------------------------------------------------------------------------
 def _egg_frame(cx, cy, ang_deg, bend=0.0):
     rad = math.radians(ang_deg)
@@ -414,9 +414,24 @@ def _egg_frame(cx, cy, ang_deg, bend=0.0):
     return pt
 
 
+def _egg_outline_pts(cx, cy, rx, ry, tilt_deg, taper=0.13, n=120):
+    """True ovoid egg curve: narrower at the crown (v<0), fuller at the base (v>0)."""
+    rad = math.radians(tilt_deg)
+    ca, sa = math.cos(rad), math.sin(rad)
+    pts = []
+    for i in range(n):
+        th = 2.0 * math.pi * i / n
+        s = math.sin(th)
+        c = math.cos(th)
+        u = rx * c * (1.0 + taper * s)
+        v = ry * s
+        pts.append((cx + u * ca - v * sa, cy + u * sa + v * ca))
+    return pts
+
+
 def _draw_egg_zigzag_band(canvas: np.ndarray, pt_fn, u_min, u_max, v_top, v_bot,
                           n_peaks: int, rail_w: float, zig_w: float, scale: float = 2.0):
-    us = np.linspace(u_min, u_max, 50)
+    us = np.linspace(u_min, u_max, 60)
     draw_polyline(canvas, [pt_fn(u, v_top) for u in us], thickness=rail_w, scale=scale, value=255)
     draw_polyline(canvas, [pt_fn(u, v_bot) for u in us], thickness=rail_w, scale=scale, value=255)
     zig = []
@@ -428,175 +443,228 @@ def _draw_egg_zigzag_band(canvas: np.ndarray, pt_fn, u_min, u_max, v_top, v_bot,
     draw_polyline(canvas, zig, thickness=zig_w, scale=scale, value=255)
 
 
+def _draw_crown_petal_fan(canvas: np.ndarray, pt_fn, v_anchor: float, direction: float,
+                          n_petals: int, length: float, half_w: float, spread_deg: float,
+                          scale: float = 2.0, value: int = 255):
+    """Draw a crisp radiating fan of pointed/rounded petals at an egg's top (direction=+1) or bottom (direction=-1)."""
+    base = pt_fn(0.0, v_anchor)
+    for k in range(n_petals):
+        frac = -1.0 + 2.0 * k / max(1, n_petals - 1)
+        ang = math.radians(frac * spread_deg)
+        # Central petal slightly longer than outer petals
+        L = length * (1.0 - 0.18 * (frac * frac))
+        u_tip = math.sin(ang) * L
+        v_tip = v_anchor + direction * math.cos(ang) * L
+        draw_leaf(canvas, base, pt_fn(u_tip, v_tip), half_w=half_w * (1.0 - 0.12 * abs(frac)), scale=scale, value=value)
+        # Subtle dark inner slit on the larger petals for engraved look
+        if L >= 20.0:
+            s_b = pt_fn(u_tip * 0.22, v_anchor + direction * math.cos(ang) * L * 0.22)
+            s_t = pt_fn(u_tip * 0.65, v_anchor + direction * math.cos(ang) * L * 0.65)
+            draw_polyline(canvas, [s_b, s_t], thickness=1.8, scale=scale, value=0)
+
+
 def redraw_hip_eggs(gold_mask: np.ndarray, white_mask: np.ndarray, scale: float = 2.0):
-    """Redraw the interior bands & flora of both large hip eggs (left & mirrored right)."""
+    """Complete parametric ovoid redraw (rim + all bands + crown cap) for both large hip eggs."""
     h, w = gold_mask.shape
 
     def _one(flip: bool):
-        cx, cy = (mirror_pt((452.0, 1607.0))[0], 1607.0) if flip else (452.0, 1607.0)
-        ang = 12.0 if flip else -12.0
-        pt = _egg_frame(cx, cy, ang, bend=0.0024)
+        cx, cy = (mirror_pt((457.0, 1597.0))[0], 1597.0) if flip else (457.0, 1597.0)
+        ang = 16.5 if flip else -16.5
+        rx, ry, taper = 74.0, 97.0, 0.13
+        rim_w = 5.6
+        pt = _egg_frame(cx, cy, ang, bend=0.0022)
 
-        # Inner clip ellipse inside the gold egg rim
+        # 1. Cleanly erase entire old egg (interior + old jagged rim) without touching bow/lace
+        clear_pts = _egg_outline_pts(cx, cy - 2.0, rx + 7.5, ry + 8.5, ang, taper=taper)
+        cv2.fillPoly(gold_mask, [to_px(clear_pts, scale)], 0)
+        cv2.fillPoly(white_mask, [to_px(clear_pts, scale)], 0)
+
+        # Exact inner egg clip mask so every band meets the rim seamlessly with zero gaps
+        inner_pts = _egg_outline_pts(cx, cy, rx - 1.5, ry - 1.5, ang, taper=taper)
         clip = np.zeros((h, w), dtype=np.uint8)
-        cv2.ellipse(clip, (int(round(cx * scale)), int(round(cy * scale))),
-                    (int(round(68.0 * scale)), int(round(94.0 * scale))), ang, 0, 360, 255, -1)
-
-        # Erase old bands from v=-66 to v=+68 (keeps top scallop cap & outer rim intact!)
-        clear_poly = [pt(-78, -64), pt(78, -64), pt(78, 72), pt(-78, 72)]
-        clear_m = np.zeros((h, w), dtype=np.uint8)
-        cv2.fillPoly(clear_m, [to_px(clear_poly, scale)], 255)
-        clear_m = cv2.bitwise_and(clear_m, clip)
-        gold_mask[clear_m > 0] = 0
-        white_mask[clear_m > 0] = 0
+        cv2.fillPoly(clip, [to_px(inner_pts, scale)], 255)
 
         g_lay = np.zeros((h, w), dtype=np.uint8)
         w_lay = np.zeros((h, w), dtype=np.uint8)
 
-        # 1. Three crisp slender 8-petal white starflowers (* * *) + 2 gold accent dots
-        for u_f in (-38.0, 0.0, 38.0):
-            draw_rosette(w_lay, pt(u_f, -47.0), n_petals=8, r_in=2.4, r_out=11.5, petal_w=2.1,
+        # 2. Crisp top petal crown cap
+        _draw_crown_petal_fan(g_lay, pt, v_anchor=-ry + 2.0, direction=+1.0,
+                              n_petals=5, length=34.0, half_w=7.2, spread_deg=56.0, scale=scale)
+
+        # 3. Three crisp slender 8-petal white starflowers (* * *) + 2 gold accent dots
+        for u_f in (-39.0, 0.0, 39.0):
+            draw_rosette(w_lay, pt(u_f, -44.0), n_petals=8, r_in=2.4, r_out=11.5, petal_w=2.1,
                          center_r=2.8, rot_deg=ang, scale=scale, value=255)
-        for u_d in (-19.0, 19.0):
-            draw_dot(g_lay, pt(u_d, -47.0), 2.5, scale=scale, value=255)
+        for u_d in (-19.5, 19.5):
+            draw_dot(g_lay, pt(u_d, -44.0), 2.5, scale=scale, value=255)
 
-        # 2. Crisp continuous gold chevron/zigzag band (v=-28..-13)
-        _draw_egg_zigzag_band(g_lay, pt, -70.0, 70.0, -28.5, -13.5, n_peaks=9, rail_w=3.8, zig_w=2.8, scale=scale)
+        # 4. Crisp continuous gold chevron/zigzag band (extends past rim, clipped cleanly!)
+        _draw_egg_zigzag_band(g_lay, pt, -84.0, 84.0, -24.5, -9.5, n_peaks=11, rail_w=4.0, zig_w=2.8, scale=scale)
 
-        # 3. Crisp gold floral vine (center 6-petal rosette + 2 side 5-petal flowers + stem & leaves)
-        vine_us = np.linspace(-60.0, 60.0, 40)
-        draw_polyline(g_lay, [pt(u, 15.0 + 3.0 * math.sin(u * 0.06)) for u in vine_us], thickness=2.8, scale=scale)
-        # Leaves anchored directly to the vine
-        for u_l, dv, side in [(-30, -14, -1), (-24, 14, 1), (26, -14, -1), (32, 14, 1)]:
-            b = pt(u_l, 15.0)
-            t = pt(u_l + (-11 if u_l < 0 else 11), 15.0 + dv)
+        # 5. Crisp gold floral vine (center 6-petal rosette + 2 side 5-petal flowers + stem & leaves)
+        vine_us = np.linspace(-62.0, 62.0, 44)
+        draw_polyline(g_lay, [pt(u, 17.5 + 2.5 * math.sin(u * 0.055)) for u in vine_us], thickness=2.8, scale=scale)
+        for u_l, dv, side in [(-32, -14, -1), (-25, 14, 1), (27, -14, -1), (33, 14, 1)]:
+            b = pt(u_l, 17.5)
+            t = pt(u_l + (-11 if u_l < 0 else 11), 17.5 + dv)
             draw_leaf(g_lay, b, t, half_w=4.5, curve=0.04 * side, scale=scale)
-        # Central 6-petal flower
-        draw_rosette(g_lay, pt(0.0, 14.0), n_petals=6, r_in=4.5, r_out=16.5, petal_w=5.0,
+        draw_rosette(g_lay, pt(0.0, 17.0), n_petals=6, r_in=4.5, r_out=16.5, petal_w=5.0,
                      center_r=5.2, center_hole_r=2.2, rot_deg=ang, scale=scale, value=255)
-        # Left & right 5-petal flowers
-        for u_s in (-48.0, 48.0):
-            draw_rosette(g_lay, pt(u_s, 14.0), n_petals=5, r_in=3.0, r_out=11.0, petal_w=3.6,
+        for u_s in (-52.0, 52.0):
+            draw_rosette(g_lay, pt(u_s, 17.0), n_petals=5, r_in=3.0, r_out=11.0, petal_w=3.5,
                          center_r=3.5, center_hole_r=1.5, rot_deg=ang, scale=scale, value=255)
 
-        # 4. Crisp bottom white dotted band (symmetric 7 white dots between two gold rails)
-        us_b = np.linspace(-66.0, 66.0, 40)
-        draw_polyline(g_lay, [pt(u, 45.0) for u in us_b], thickness=3.8, scale=scale)
-        draw_polyline(g_lay, [pt(u, 61.0) for u in us_b], thickness=3.8, scale=scale)
-        for u_dot in np.linspace(-46.0, 46.0, 7):
-            draw_dot(w_lay, pt(u_dot, 53.0), 3.1, scale=scale, value=255)
+        # 6. Crisp bottom white dotted band (extends past rim, clipped cleanly! 7 symmetric white dots)
+        us_b = np.linspace(-84.0, 84.0, 50)
+        draw_polyline(g_lay, [pt(u, 48.0) for u in us_b], thickness=4.0, scale=scale)
+        draw_polyline(g_lay, [pt(u, 65.0) for u in us_b], thickness=4.0, scale=scale)
+        for u_dot in np.linspace(-50.0, 50.0, 7):
+            draw_dot(w_lay, pt(u_dot, 56.5), 3.2, scale=scale, value=255)
 
         g_lay = cv2.bitwise_and(g_lay, clip)
         w_lay = cv2.bitwise_and(w_lay, clip)
         gold_mask[g_lay > 0] = 255
         white_mask[w_lay > 0] = 255
+
+        # 7. Draw crisp continuous outer gold ovoid rim on top so every join is watertight
+        rim_pts = _egg_outline_pts(cx, cy, rx, ry, ang, taper=taper)
+        cv2.polylines(gold_mask, [to_px(rim_pts, scale)], True, 255,
+                      thickness=max(1, int(round(rim_w * scale))), lineType=cv2.LINE_AA)
 
     _one(False)
     _one(True)
 
 
 def redraw_side_eggs(gold_mask: np.ndarray, white_mask: np.ndarray, scale: float = 2.0):
-    """Redraw the interior bands & flora of both small chest side eggs."""
+    """Complete parametric ovoid redraw (rim + all bands + crisp floral vine) for both chest side eggs."""
     h, w = gold_mask.shape
 
     def _one(flip: bool):
-        cx, cy = (mirror_pt((515.0, 1347.0))[0], 1347.0) if flip else (515.0, 1347.0)
-        ang = 11.0 if flip else -11.0
-        pt = _egg_frame(cx, cy, ang, bend=0.0028)
+        cx, cy = (mirror_pt((521.0, 1332.0))[0], 1332.0) if flip else (521.0, 1332.0)
+        ang = 15.0 if flip else -15.0
+        rx, ry, taper = 48.5, 64.5, 0.13
+        rim_w = 4.8
+        pt = _egg_frame(cx, cy, ang, bend=0.0026)
 
+        # 1. Cleanly erase entire old egg (interior + old rim) without nicking scroll curl below
+        clear_pts = _egg_outline_pts(cx, cy - 4.5, rx + 6.5, ry + 8.0, ang, taper=taper)
+        cv2.fillPoly(gold_mask, [to_px(clear_pts, scale)], 0)
+        cv2.fillPoly(white_mask, [to_px(clear_pts, scale)], 0)
+
+        inner_pts = _egg_outline_pts(cx, cy, rx - 1.2, ry - 1.2, ang, taper=taper)
         clip = np.zeros((h, w), dtype=np.uint8)
-        cv2.ellipse(clip, (int(round(cx * scale)), int(round(cy * scale))),
-                    (int(round(42.5 * scale)), int(round(53.5 * scale))), ang, 0, 360, 255, -1)
-
-        # Clear interior (keeps outer gold rim intact)
-        gold_mask[clip > 0] = 0
-        white_mask[clip > 0] = 0
+        cv2.fillPoly(clip, [to_px(inner_pts, scale)], 255)
 
         g_lay = np.zeros((h, w), dtype=np.uint8)
         w_lay = np.zeros((h, w), dtype=np.uint8)
 
-        # 1. Clean top white scalloped cap (v=-50..-35)
-        us_cap = np.linspace(-28.0, 28.0, 30)
-        cap_wave = [pt(u, -40.0 + 4.5 * abs(math.sin((u + 28.0) * math.pi / 11.2))) for u in us_cap]
+        # 2. Clean top white scalloped crown (v=-50..-37) + gold separator rail + gold scallop
+        us_cap = np.linspace(-34.0, 34.0, 40)
+        cap_wave = [pt(u, -44.0 + 4.8 * abs(math.sin((u + 34.0) * math.pi / 13.6))) for u in us_cap]
         draw_polyline(w_lay, cap_wave, thickness=3.0, scale=scale)
-        # Gold separator rail below cap
-        draw_polyline(g_lay, [pt(u, -30.0) for u in np.linspace(-42, 42, 30)], thickness=3.2, scale=scale)
+        draw_polyline(g_lay, [pt(u, -32.0) for u in np.linspace(-52, 52, 40)], thickness=3.2, scale=scale)
 
-        # 2. Clean white scalloped wave band (v=-24..-12)
-        us_w = np.linspace(-42.0, 42.0, 48)
-        wave_pts = [pt(u, -19.0 + 4.8 * abs(math.sin((u + 42.0) * math.pi / 14.0))) for u in us_w]
+        # 3. Clean white scalloped wave band (v=-24..-12) extending smoothly to both rims
+        us_w = np.linspace(-52.0, 52.0, 60)
+        wave_pts = [pt(u, -19.0 + 4.8 * abs(math.sin((u + 52.0) * math.pi / 14.8))) for u in us_w]
         draw_polyline(w_lay, wave_pts, thickness=3.2, scale=scale)
 
-        # 3. Crisp gold floral vine (v=-5..+22)
-        draw_polyline(g_lay, [pt(u, 8.0) for u in np.linspace(-35, 35, 24)], thickness=2.4, scale=scale)
-        for u_l, dv in [(-18, -10), (-16, 10), (18, -10), (16, 10)]:
-            draw_leaf(g_lay, pt(u_l, 8.0), pt(u_l + (-9 if u_l < 0 else 9), 8.0 + dv), half_w=3.5, scale=scale)
-        draw_rosette(g_lay, pt(0.0, 8.0), n_petals=6, r_in=3.0, r_out=11.0, petal_w=3.4,
-                     center_r=3.5, center_hole_r=1.4, rot_deg=ang, scale=scale)
-        for u_s in (-28.0, 28.0):
-            draw_rosette(g_lay, pt(u_s, 8.0), n_petals=5, r_in=2.0, r_out=7.2, petal_w=2.4,
-                         center_r=2.4, rot_deg=ang, scale=scale)
+        # 4. Crisp gold floral vine (well-separated leaves & side flowers so nothing merges!)
+        draw_polyline(g_lay, [pt(u, 8.5) for u in np.linspace(-36, 36, 30)], thickness=2.4, scale=scale)
+        for u_l, dv in [(-18.5, -10.5), (-18.5, 10.5), (18.5, -10.5), (18.5, 10.5)]:
+            draw_leaf(g_lay, pt(u_l, 8.5), pt(u_l + (-7.5 if u_l < 0 else 7.5), 8.5 + dv), half_w=3.2, scale=scale)
+        draw_rosette(g_lay, pt(0.0, 8.5), n_petals=6, r_in=3.0, r_out=10.8, petal_w=3.3,
+                     center_r=3.4, center_hole_r=1.4, rot_deg=ang, scale=scale)
+        for u_s in (-33.5, 33.5):
+            draw_rosette(g_lay, pt(u_s, 8.5), n_petals=5, r_in=2.0, r_out=7.0, petal_w=2.2,
+                         center_r=2.3, center_hole_r=1.0, rot_deg=ang, scale=scale)
 
-        # 4. Crisp lower gold zigzag band (v=+26..+39) + tiny gold dots below
-        _draw_egg_zigzag_band(g_lay, pt, -42.0, 42.0, 26.0, 38.0, n_peaks=7, rail_w=3.0, zig_w=2.3, scale=scale)
-        for u_d in (-14.0, 0.0, 14.0):
-            draw_dot(g_lay, pt(u_d, 46.0), 2.3, scale=scale)
+        # 5. Crisp lower gold zigzag band extending to both rims + 3 symmetric gold dots below
+        _draw_egg_zigzag_band(g_lay, pt, -54.0, 54.0, 27.0, 39.0, n_peaks=9, rail_w=3.2, zig_w=2.4, scale=scale)
+        for u_d in (-15.0, 0.0, 15.0):
+            draw_dot(g_lay, pt(u_d, 48.0), 2.4, scale=scale)
 
         g_lay = cv2.bitwise_and(g_lay, clip)
         w_lay = cv2.bitwise_and(w_lay, clip)
         gold_mask[g_lay > 0] = 255
         white_mask[w_lay > 0] = 255
+
+        # 6. Draw crisp continuous outer gold ovoid rim
+        rim_pts = _egg_outline_pts(cx, cy, rx, ry, ang, taper=taper)
+        cv2.polylines(gold_mask, [to_px(rim_pts, scale)], True, 255,
+                      thickness=max(1, int(round(rim_w * scale))), lineType=cv2.LINE_AA)
 
     _one(False)
     _one(True)
 
 
 def redraw_ear_eggs(gold_mask: np.ndarray, white_mask: np.ndarray, scale: float = 2.0):
-    """Redraw the white dots, narrow gold zigzag band, and middle floral vine inside both ear eggs."""
+    """Complete parametric ovoid redraw (rim + crown/base caps + all bands + floral vine) for both ear eggs."""
     h, w = gold_mask.shape
 
     def _one(flip: bool):
-        cx, cy = (mirror_pt((529.5, 443.0))[0], 443.0) if flip else (529.5, 443.0)
-        ang = 15.0 if flip else -15.0
-        pt = _egg_frame(cx, cy, ang, bend=0.0024)
+        cx, cy = (mirror_pt((534.0, 433.0))[0], 433.0) if flip else (534.0, 433.0)
+        ang = 16.0 if flip else -16.0
+        rx, ry, taper = 69.0, 88.0, 0.13
+        rim_w = 5.4
+        pt = _egg_frame(cx, cy, ang, bend=0.0023)
 
+        # 1. Cleanly erase entire old egg (interior + old rim) without touching white lace border
+        clear_pts = _egg_outline_pts(cx, cy - 1.0, rx + 7.0, ry + 8.5, ang, taper=taper)
+        clear_gold_outer = _egg_outline_pts(cx + (-2.0 if flip else 2.0), cy + 1.5, rx + 8.5, ry + 10.5, ang, taper=taper)
+        cv2.fillPoly(gold_mask, [to_px(clear_pts, scale)], 0)
+        cv2.fillPoly(gold_mask, [to_px(clear_gold_outer, scale)], 0)
+        cv2.fillPoly(white_mask, [to_px(clear_pts, scale)], 0)
+
+        inner_pts = _egg_outline_pts(cx, cy, rx - 1.5, ry - 1.5, ang, taper=taper)
         clip = np.zeros((h, w), dtype=np.uint8)
-        cv2.ellipse(clip, (int(round(cx * scale)), int(round(cy * scale))),
-                    (int(round(63.0 * scale)), int(round(84.0 * scale))), ang, 0, 360, 255, -1)
-
-        # Clear only the white dot row, zigzag band, and floral vine (v=-50..+32);
-        # preserves the nice top & bottom petal caps and the lower scalloped band!
-        clear_poly = [pt(-68, -48), pt(68, -48), pt(68, 32), pt(-68, 32)]
-        clear_m = np.zeros((h, w), dtype=np.uint8)
-        cv2.fillPoly(clear_m, [to_px(clear_poly, scale)], 255)
-        clear_m = cv2.bitwise_and(clear_m, clip)
-        gold_mask[clear_m > 0] = 0
-        white_mask[clear_m > 0] = 0
+        cv2.fillPoly(clip, [to_px(inner_pts, scale)], 255)
 
         g_lay = np.zeros((h, w), dtype=np.uint8)
         w_lay = np.zeros((h, w), dtype=np.uint8)
 
-        # 1. Evenly spaced white dots above the zigzag band (v=-41)
-        for u_d in np.linspace(-42.0, 42.0, 7):
-            draw_dot(w_lay, pt(u_d, -40.5), 2.8, scale=scale)
+        # 2. Crisp top petal crown cap
+        _draw_crown_petal_fan(g_lay, pt, v_anchor=-ry + 2.0, direction=+1.0,
+                              n_petals=5, length=31.0, half_w=6.8, spread_deg=55.0, scale=scale)
 
-        # 2. Crisp continuous gold zigzag band (v=-33..-19)
-        _draw_egg_zigzag_band(g_lay, pt, -60.0, 60.0, -33.0, -19.0, n_peaks=9, rail_w=3.4, zig_w=2.4, scale=scale)
+        # 3. Evenly spaced white dots above the zigzag band (v=-43)
+        for u_d in np.linspace(-45.0, 45.0, 7):
+            draw_dot(w_lay, pt(u_d, -42.0), 2.9, scale=scale)
 
-        # 3. Crisp gold floral vine (v=-10..+24)
-        draw_polyline(g_lay, [pt(u, 6.0) for u in np.linspace(-52, 52, 32)], thickness=2.6, scale=scale)
-        for u_l, dv, side in [(-24, -12, -1), (-20, 12, 1), (22, -12, -1), (26, 12, 1)]:
+        # 4. Crisp continuous gold zigzag band extending to both rims (v=-33..-19)
+        _draw_egg_zigzag_band(g_lay, pt, -78.0, 78.0, -33.0, -19.0, n_peaks=11, rail_w=3.6, zig_w=2.6, scale=scale)
+
+        # 5. Crisp gold floral vine (v=-10..+24)
+        draw_polyline(g_lay, [pt(u, 6.0) for u in np.linspace(-56, 56, 36)], thickness=2.6, scale=scale)
+        for u_l, dv, side in [(-25, -12, -1), (-21, 12, 1), (23, -12, -1), (27, 12, 1)]:
             draw_leaf(g_lay, pt(u_l, 6.0), pt(u_l + (-10 if u_l < 0 else 10), 6.0 + dv), half_w=4.0, curve=0.04 * side, scale=scale)
         draw_rosette(g_lay, pt(0.0, 6.0), n_petals=6, r_in=4.0, r_out=15.0, petal_w=4.6,
                      center_r=4.8, center_hole_r=2.0, rot_deg=ang, scale=scale)
-        for u_s in (-42.0, 42.0):
+        for u_s in (-46.0, 46.0):
             draw_rosette(g_lay, pt(u_s, 6.0), n_petals=5, r_in=2.8, r_out=10.0, petal_w=3.2,
                          center_r=3.2, center_hole_r=1.3, rot_deg=ang, scale=scale)
+
+        # 6. Lower gold scalloped lace band (v=+31..+42) + subtle white accent dots
+        us_sc = np.linspace(-76.0, 76.0, 64)
+        draw_polyline(g_lay, [pt(u, 32.0) for u in us_sc], thickness=3.4, scale=scale)
+        sc_wave = [pt(u, 32.5 + 8.0 * abs(math.sin((u + 76.0) * math.pi / 15.2))) for u in us_sc]
+        draw_polyline(g_lay, sc_wave, thickness=3.0, scale=scale)
+        for u_wd in (-42.0, -31.0, 31.0, 42.0):
+            draw_dot(w_lay, pt(u_wd, 49.0), 2.5, scale=scale)
+
+        # 7. Crisp bottom petal crown cap
+        _draw_crown_petal_fan(g_lay, pt, v_anchor=ry - 2.0, direction=-1.0,
+                              n_petals=5, length=31.0, half_w=6.8, spread_deg=55.0, scale=scale)
 
         g_lay = cv2.bitwise_and(g_lay, clip)
         w_lay = cv2.bitwise_and(w_lay, clip)
         gold_mask[g_lay > 0] = 255
         white_mask[w_lay > 0] = 255
+
+        # 8. Draw crisp continuous outer gold ovoid rim
+        rim_pts = _egg_outline_pts(cx, cy, rx, ry, ang, taper=taper)
+        cv2.polylines(gold_mask, [to_px(rim_pts, scale)], True, 255,
+                      thickness=max(1, int(round(rim_w * scale))), lineType=cv2.LINE_AA)
 
     _one(False)
     _one(True)
