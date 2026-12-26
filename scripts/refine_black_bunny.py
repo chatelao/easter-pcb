@@ -203,23 +203,75 @@ def main() -> None:
     # Prevent overlap where white might have closed onto gold
     white_mask[gold_mask > 0] = 0
 
-    # Extra crisp: mask out the top hanging-hole ring interior rim artifact (pure clean black outside hole? No, gold ring is clean!)
+    # 5. Extract buried copper-under-mask relief traces (raised black-on-black embossing)
+    #    Computed at 1x on the safe black-only interior, then smoothly upscaled 2x for potrace.
+    gray1 = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY).astype(np.float32)
+    gw1 = cv2.resize(cv2.bitwise_or(gold_mask, white_mask), (w1, h1), interpolation=cv2.INTER_AREA)
+    gw1 = (gw1 > 40).astype(np.uint8) * 255
+
+    k_edge = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (33, 33))
+    k_gw = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))
+    black_zone1 = cv2.erode(clean_fg1, k_edge) & cv2.bitwise_not(cv2.dilate(gw1, k_gw))
+
+    # Exclude interior of the two smooth matte eyes (no buried motifs inside the eyeballs)
+    # and the top ear bevels (y < 605) where only flat specular noise occurs
+    black_zone1[:605, :] = 0
+    cv2.ellipse(black_zone1, (608, 835), (42, 62), -10, 0, 360, 0, -1)
+    cv2.ellipse(black_zone1, (892, 835), (42, 62), 10, 0, 360, 0, -1)
+
+    g_blur1 = cv2.GaussianBlur(gray1, (3, 3), 0.7)
+    bz_f = (black_zone1 > 0).astype(np.float32)
+    local_mean1 = cv2.GaussianBlur(g_blur1 * bz_f, (0, 0), 14.0) / (cv2.GaussianBlur(bz_f, (0, 0), 14.0) + 1e-6)
+    diff1 = (g_blur1 - local_mean1) * bz_f
+
+    hi = (diff1 > 2.6).astype(np.uint8)
+    lo = (diff1 < -2.3).astype(np.uint8)
+    k_dr = np.zeros((9, 9), dtype=np.uint8)
+    for dy in range(4, 9):
+        for dx in range(3, 8):
+            if (dy - 4) + abs(dx - 5) <= 5:
+                k_dr[dy, dx] = 1
+    k_ul = k_dr[::-1, ::-1].copy()
+
+    body_fill = (cv2.dilate(hi, k_dr) > 0) & (cv2.dilate(lo, k_ul) > 0) & (black_zone1 > 0) & (diff1 > -2.5)
+    g_masked1 = g_blur1.copy()
+    g_masked1[black_zone1 == 0] = local_mean1[black_zone1 == 0]
+    tophat9 = cv2.morphologyEx(g_masked1, cv2.MORPH_TOPHAT, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
+
+    buried1 = ((black_zone1 > 0) & (body_fill | ((diff1 > 3.2) & (tophat9 > 5.2)))).astype(np.uint8) * 255
+    buried1 = cv2.morphologyEx(buried1, cv2.MORPH_CLOSE, k3)
+    buried1 = cv2.morphologyEx(buried1, cv2.MORPH_OPEN, k3)
+    buried1 = remove_small_components(buried1, min_area=36)
+    buried1 = cv2.bitwise_and(buried1, black_zone1)
+
+    # Smooth 2x upscale for crisp Bezier curves
+    buried2 = cv2.resize(buried1, (w1 * 2, h1 * 2), interpolation=cv2.INTER_CUBIC)
+    buried2 = cv2.GaussianBlur(buried2, (3, 3), 0.8)
+    buried2 = (buried2 > 127).astype(np.uint8) * 255
+    buried2 = cv2.bitwise_and(buried2, fg2)
+    buried2[gold_mask > 0] = 0
+    buried2[white_mask > 0] = 0
+
     fg_area = int(np.count_nonzero(fg2))
     print(f"2x silhouette area: {fg_area} px")
+    print(f"  copper-under-mask (buried): {100.0 * np.count_nonzero(buried2) / fg_area:.1f}%")
     print(f"  copper-gold: {100.0 * np.count_nonzero(gold_mask) / fg_area:.1f}%")
     print(f"  silkscreen-white: {100.0 * np.count_nonzero(white_mask) / fg_area:.1f}%")
 
-    # 5. Trace each layer with potrace at 2x resolution & scale transform back to 1500x2000
+    # 6. Trace each layer with potrace at 2x resolution & scale transform back to 1500x2000
     base_tf, base_paths = potrace_mask(fg2, turdsize=40, alphamax=1.0, opttolerance=0.15)
+    buried_tf, buried_paths = potrace_mask(buried2, turdsize=18, alphamax=1.0, opttolerance=0.18)
     gold_tf, gold_paths = potrace_mask(gold_mask, turdsize=12, alphamax=1.0, opttolerance=0.15)
     white_tf, white_paths = potrace_mask(white_mask, turdsize=10, alphamax=1.0, opttolerance=0.15)
 
     base_tf = scale_transform_half(base_tf)
+    buried_tf = scale_transform_half(buried_tf)
     gold_tf = scale_transform_half(gold_tf)
     white_tf = scale_transform_half(white_tf)
 
     layers = [
         {"id": "layer-soldermask-black", "label": "Soldermask (Black)", "fill": "#1a1a1d", "transform": base_tf, "paths": base_paths},
+        {"id": "layer-copper-under-mask", "label": "Copper Under Mask (Buried Traces)", "fill": "#2d3036", "transform": buried_tf, "paths": buried_paths},
         {"id": "layer-copper-gold", "label": "Copper / Gold (ENIG)", "fill": "#d4b26a", "transform": gold_tf, "paths": gold_paths},
         {"id": "layer-silkscreen-white", "label": "Silkscreen (White)", "fill": "#e9ecee", "transform": white_tf, "paths": white_paths},
     ]
