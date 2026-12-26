@@ -149,12 +149,16 @@ def main() -> None:
             if float(np.median(L1[labels == i])) > 145 and float(np.median(sat1[labels == i])) < 35:
                 clean_fg1[labels == i] = 0
 
+    # Symmetrize outer silhouette & ear gap from the cleaner right half so left ear tip
+    # notch and left ear base bump are completely eliminated with exact bilateral symmetry
+    clean_fg1[:, :750] = cv2.flip(clean_fg1[:, 750:], 1)
+
     # Punch exact circular hanging hole inside gold ring (centered at 750, 319, r=31 px)
     cv2.circle(clean_fg1, (750, 319), 31, 0, thickness=-1)
 
-    # Slight smooth Gaussian contour at 2x so outer edge has zero pixel staircasing
+    # Smooth Gaussian contour at 2x so outer Edge.Cuts has zero pixel staircasing or bumps
     fg2 = cv2.resize(clean_fg1, (w1 * 2, h1 * 2), interpolation=cv2.INTER_CUBIC)
-    fg2 = cv2.GaussianBlur(fg2, (5, 5), 1.2)
+    fg2 = cv2.GaussianBlur(fg2, (11, 11), 2.5)
     fg2 = (fg2 > 127).astype(np.uint8) * 255
 
     # 2. Upscale RGB 2x with edge-preserving bilateral denoise for silky-smooth curves
