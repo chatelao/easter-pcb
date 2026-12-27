@@ -210,12 +210,13 @@ def main() -> None:
     from flowers_butterflies_black_bunny import apply_flowers_and_butterflies
     from ornaments_polish_black_bunny import apply_ornaments_polish
     from leaves_polish_black_bunny import apply_leaves_polish
+    from white_border_clearance_black_bunny import apply_white_border_clearance
     apply_flowers_and_butterflies(gold_mask, white_mask, scale=2)
     apply_ornaments_polish(gold_mask, white_mask, scale=2)
     apply_leaves_polish(gold_mask, scale=2)
     gold_mask = cv2.bitwise_and(gold_mask, fg2)
     white_mask = cv2.bitwise_and(white_mask, fg2)
-    white_mask[gold_mask > 0] = 0
+    white_mask = apply_white_border_clearance(gold_mask, white_mask, scale=2, gap_px_2x=3)
 
     # 5. Build razor-sharp parametric cubic-Bezier botanical ornaments for the buried
     #    copper-under-mask relief layer, safely clipped away from gold/white artwork.
