@@ -55,7 +55,7 @@ jobs:
               -e "$dir/$name.kicad_sch" \
               -d "$out"
 
-            if grep -q '"User.1"' "$dir/$name.kicad_pcb"; then
+            if grep -q '(layer "User.1")' "$dir/$name.kicad_pcb"; then
               echo "=== Exporting multicolor silkscreen Gerbers (User.1..User.5) for $name ==="
               kibot -c KiBot/multicolor-silk.kibot.yaml \
                 -b "$dir/$name.kicad_pcb" \
