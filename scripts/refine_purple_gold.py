@@ -219,12 +219,14 @@ def main() -> None:
     white_m = cv2.bitwise_and(white_m, fg2_inner)
     white_m[gold_m > 0] = 0
 
-    # 4b. Modular polish passes (non-destructive pinholes, eye & white cleanup)
+    # 4b. Modular polish passes (non-destructive pinholes, parametric eggs, eye & white cleanup)
     from leaves_polish_purple_bunny import apply_leaves_polish_purple
+    from eggs_polish_purple_bunny import apply_eggs_polish_purple
     from ornaments_polish_purple_bunny import apply_ornaments_polish_purple
     from buried_ornaments_purple_bunny import build_buried_relief_purple
 
     apply_leaves_polish_purple(gold_m, scale=2.0)
+    apply_eggs_polish_purple(gold_m, scale=2.0)
     apply_ornaments_polish_purple(gold_m, white_m, scale=2.0)
     gold_m = cv2.bitwise_and(gold_m, fg2_inner)
     white_m = cv2.bitwise_and(white_m, fg2_inner)

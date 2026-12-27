@@ -65,12 +65,7 @@ PURPLE_FLORA_BOXES_1X = [
     (165, 675, 480, 995),    # Forehead lily-of-the-valley + muzzle Y
     (410, 760, 645, 1110),   # Cheek/neck lily-of-the-valley + crocus
     (290, 1150, 560, 1560),  # Chest crocus pair
-    (495, 1340, 660, 1560),  # Chest egg
     (360, 1510, 610, 1795),  # Front leg lily-of-the-valley
-    (790, 1020, 1130, 1295), # Upper back eggs (2)
-    (835, 1350, 1095, 1545), # Bird nest & 3 eggs
-    (755, 1495, 935, 1705),  # Lower-left hip egg
-    (975, 1530, 1165, 1730), # Lower-right hip egg
     (1125, 1405, 1365, 1715),# Tail lily-of-the-valley + crocus
 ]
 
