@@ -17,7 +17,9 @@ X0_1X = 749.5
 _PROTECTED_LEFT_BOXES_1X = [
     (430, 150, 495, 220),    # Ear tip white daisy
     (540, 290, 625, 395),    # Upper ear white daisies
-    (615, 650, 675, 710),    # Forehead white daisy
+    (615, 650, 675, 710),    # Forehead upper white daisy
+    (585, 672, 628, 718),    # Forehead mid white daisy
+    (560, 720, 604, 765),    # Forehead lower white daisy
     (515, 930, 580, 1005),   # Cheek white flower bud
     (570, 1000, 610, 1070),  # Cheek lower white teardrop bud
     (495, 1340, 635, 1465),  # Front paw white twig buds

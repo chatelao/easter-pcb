@@ -70,9 +70,10 @@ def stamp_white_daisy(
     def _one(c):
         cx, cy = c
         cr = clear_r if clear_r is not None else (r_out + 1.5)
-        # Clear old white blob inside flower disk; only clear old gold right at the center
+        # Clear old white blob and any gold stems/crumbs inside the flower disk so white petals
+        # sit cleanly on top and gold branches terminate gracefully at the outer petal edge.
         cv2.circle(white_mask, (int(round(cx * scale)), int(round(cy * scale))), int(round(cr * scale)), 0, -1)
-        cv2.circle(gold_mask, (int(round(cx * scale)), int(round(cy * scale))), int(round((r_in + 2.0) * scale)), 0, -1)
+        cv2.circle(gold_mask, (int(round(cx * scale)), int(round(cy * scale))), int(round((r_out + 0.5) * scale)), 0, -1)
 
         # Draw crisp evenly-spaced white petals
         for k in range(n_petals):
