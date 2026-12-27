@@ -28,7 +28,7 @@ outputs:
       background2: "#1a2026"
 
   - name: render_bottom_png
-    comment: "Real KiCad 3D bottom render (Purple mask, White silk, ENIG gold)"
+    comment: "Real KiCad 3D ray-traced bottom render (Purple mask, White silk, ENIG gold)"
     type: render_3d
     dir: .
     options:
@@ -38,7 +38,8 @@ outputs:
       width: 900
       height: 1200
       auto_crop: false
-      ray_tracing: false
+      ray_tracing: true
+      wait_render: -300
       no_virtual: true
       subtract_mask_from_silk: false
       solder_mask: "#3d1a56cc"
@@ -65,5 +66,7 @@ outputs:
       - layer: F.Cu
       - layer: F.Mask
       - layer: F.SilkS
+      - layer: B.Cu
+      - layer: B.Mask
       - layer: B.SilkS
       - layer: Edge.Cuts

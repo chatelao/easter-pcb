@@ -517,7 +517,8 @@ def build_bunny_kicad(bunny_name: str, out_root: str = "KiCad") -> dict:
         tol = 0.55
         polys = extract_evenodd_polygons(le["path"], min_area_px=min_area, simplify_tol_px=tol)
 
-        is_double_sided = (bunny_name == "bunny-front-black-gold")
+        is_double_sided = bunny_name in ("bunny-front-black-gold", "bunny-side-purple-gold")
+        is_symmetric_back = (bunny_name == "bunny-front-black-gold")
         back_layer_map = {"F.Cu": "B.Cu", "F.Mask": "B.Mask", "F.SilkS": "B.SilkS"}
 
         for p_idx, (outer, holes) in enumerate(polys):
@@ -525,7 +526,9 @@ def build_bunny_kicad(bunny_name: str, out_root: str = "KiCad") -> dict:
             pts_mm = [to_mm(pt, cx, cy, scale) for pt in merged_pts]
             if len(pts_mm) < 3:
                 continue
-            pts_mm_back = [(2.0 * BOARD_CENTER_X - x, y) for x, y in pts_mm] if is_double_sided else None
+            pts_mm_back = (
+                [(2.0 * BOARD_CENTER_X - x, y) for x, y in pts_mm] if is_symmetric_back else pts_mm
+            ) if is_double_sided else None
             for kl in k_layers:
                 gfx_blocks.append(format_gr_poly(pts_mm, kl, f"{bunny_name}/{lid}/{kl}/{p_idx}", stroke_width=0.0))
                 poly_count += 1
@@ -536,7 +539,7 @@ def build_bunny_kicad(bunny_name: str, out_root: str = "KiCad") -> dict:
 
     # Add neat credit label on B.SilkS (mirrored for bottom side) unless board is double-sided artwork
     title = bunny_name.replace("bunny-", "").replace("-", " ").title()
-    if bunny_name != "bunny-front-black-gold":
+    if bunny_name not in ("bunny-front-black-gold", "bunny-side-purple-gold"):
         gfx_blocks.append(
             f'  (gr_text "easter-pcb\\n{bunny_name}" (at {BOARD_CENTER_X:.2f} {BOARD_CENTER_Y + h_mm * 0.12:.2f} 0)'
             f' (layer "B.SilkS") (tstamp {det_uuid(f"back-text/{bunny_name}")})\n'
@@ -615,8 +618,8 @@ def build_bunny_kicad(bunny_name: str, out_root: str = "KiCad") -> dict:
       (layer "F.Paste" (type "Top Solder Paste"))
       (layer "F.Mask" (type "Top Solder Mask") (color "#3d1a56cc") (thickness 0.01))
       (layer "F.Cu" (type "copper") (thickness 0.07))
-      (layer "dielectric 1" (type "core") (thickness 1.51) (material "FR4") (epsilon_r 4.5) (loss_tangent 0.02))
-      (layer "B.Cu" (type "copper") (thickness 0.035))
+      (layer "dielectric 1" (type "core") (thickness 1.46) (material "FR4") (epsilon_r 4.5) (loss_tangent 0.02))
+      (layer "B.Cu" (type "copper") (thickness 0.07))
       (layer "B.Mask" (type "Bottom Solder Mask") (color "#3d1a56cc") (thickness 0.01))
       (layer "B.Paste" (type "Bottom Solder Paste"))
       (layer "B.SilkS" (type "Bottom Silk Screen") (color "#e6e8f0"))

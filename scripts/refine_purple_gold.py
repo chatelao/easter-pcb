@@ -157,14 +157,18 @@ def main() -> None:
     art_fill = np.zeros_like(art_hull)
     cv2.drawContours(art_fill, [max(hull_cs, key=cv2.contourArea)], -1, 255, -1)
     art_fill = cv2.morphologyEx(art_fill, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13)))
-    margin = 11
+    margin = 13
     offset = cv2.dilate(art_fill, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * margin + 1, 2 * margin + 1)))
     tab = np.zeros_like(offset)
-    cv2.circle(tab, (int(round(hole_cx)), int(round(hole_cy))), int(round(pad_r + 10)), 255, -1)
+    cv2.circle(tab, (int(round(hole_cx)), int(round(hole_cy))), int(round(pad_r + 12)), 255, -1)
     offset = cv2.bitwise_or(offset, tab)
     offset = cv2.morphologyEx(offset, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (21, 21)))
-    clean_fg1 = cv2.bitwise_and(clean_fg1, offset)
-    clean_fg1 = cv2.morphologyEx(clean_fg1, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (21, 21)))
+    # Fill ALL internal holes in offset (prevents the triangular belly hole between front paw & hind leg!)
+    off_cs, _ = cv2.findContours(offset, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    offset_filled = np.zeros_like(offset)
+    cv2.drawContours(offset_filled, [max(off_cs, key=cv2.contourArea)], -1, 255, -1)
+    clean_fg1 = cv2.bitwise_and(clean_fg1, offset_filled)
+    clean_fg1 = cv2.morphologyEx(clean_fg1, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15)))
     clean_fg1 = keep_largest_component(clean_fg1)
 
     # Smooth Gaussian contour at 2x + exact circular hanging hole cutout concentric with gold pad
@@ -198,12 +202,6 @@ def main() -> None:
     is_white = in_fg & (~(is_gold | is_bright_gold)) & (L2 >= 158) & (S2 < 72) & (b2 < 135) & (a2 < 144)
     white_m = is_white.astype(np.uint8) * 255
 
-    #    - BURY/RELIEF (copper-under-mask): glossy purple embossed leaves/tendrils clearly darker than flat purple
-    #      Use local contrast so flat purple stays flat and raised relief edges emerge cleanly!
-    blur_L = cv2.GaussianBlur(L2, (31, 31), 8.0)
-    is_relief = in_fg & (~(is_gold | is_bright_gold)) & (~is_white) & ((L2 - blur_L) < -10.5) & (L2 < 95)
-    buried_m = is_relief.astype(np.uint8) * 255
-
     # 4. Gentle 2x morphological cleanup & despeckling
     k2 = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
     gold_m = cv2.morphologyEx(gold_m, cv2.MORPH_OPEN, k2)
@@ -213,17 +211,21 @@ def main() -> None:
     # Remove tiny stray glossy purple specular dots/scratches from white silkscreen
     white_m = cv2.morphologyEx(white_m, cv2.MORPH_OPEN, k2)
     white_m = cv2.morphologyEx(white_m, cv2.MORPH_CLOSE, k2)
-    white_m = remove_small_components(white_m, min_area=38)
+    white_m = remove_small_components(white_m, min_area=50)
 
-    buried_m = cv2.morphologyEx(buried_m, cv2.MORPH_OPEN, k2)
-    buried_m = cv2.morphologyEx(buried_m, cv2.MORPH_CLOSE, k2)
-    buried_m = remove_small_components(buried_m, min_area=95)
+    # Keep artwork cleanly inside the board rim without clipping outermost gold scallops
+    fg2_inner = cv2.erode(fg2, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7)))
+    gold_m = cv2.bitwise_and(gold_m, fg2_inner)
+    white_m = cv2.bitwise_and(white_m, fg2_inner)
+    white_m[gold_m > 0] = 0
 
-    # Enforce strict non-overlap and keep artwork off the outermost board rim (no bevel slivers)
-    fg2_inner = cv2.erode(fg2, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11)))
-    art2 = cv2.resize(art_fill, (w1 * 2, h1 * 2), interpolation=cv2.INTER_NEAREST)
-    art2 = cv2.dilate(art2, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7)))
-    fg2_inner = cv2.bitwise_and(fg2_inner, art2)
+    # 4b. Modular polish passes (non-destructive pinholes, eye & white cleanup)
+    from leaves_polish_purple_bunny import apply_leaves_polish_purple
+    from ornaments_polish_purple_bunny import apply_ornaments_polish_purple
+    from buried_ornaments_purple_bunny import build_buried_relief_purple
+
+    apply_leaves_polish_purple(gold_m, scale=2.0)
+    apply_ornaments_polish_purple(gold_m, white_m, scale=2.0)
     gold_m = cv2.bitwise_and(gold_m, fg2_inner)
     white_m = cv2.bitwise_and(white_m, fg2_inner)
     white_m[gold_m > 0] = 0
@@ -236,11 +238,8 @@ def main() -> None:
     cv2.circle(gold_m, hc_px, int(round(hole_r * 2)), 0, -1, lineType=cv2.LINE_AA)
     gold_m = cv2.bitwise_and(gold_m, fg2)
 
-    # Keep buried relief safely clipped away from gold/white artwork
-    k_clr = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
-    gw_dil = cv2.dilate(cv2.bitwise_or(gold_m, white_m), k_clr)
-    buried_m = cv2.bitwise_and(buried_m, fg2_inner)
-    buried_m[gw_dil > 0] = 0
+    # 5b. Solid embossed purple-relief layer for authentic 3D copper-under-mask reflections
+    buried_m = build_buried_relief_purple(L2, fg2_inner, gold_m, white_m, scale=2.0)
 
     fg_area = int(np.count_nonzero(fg2))
     print(f"2x silhouette area: {fg_area} px")
