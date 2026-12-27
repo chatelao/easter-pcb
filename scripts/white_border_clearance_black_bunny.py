@@ -28,6 +28,12 @@ _PROTECTED_LEFT_BOXES_1X = [
     (715, 1740, 785, 1810),  # Bottom center white daisy
 ]
 
+# Full-width 1x boxes for delicate inner white lace lines that should sit flush against
+# the gold artwork (eyes, nose Y, mouth curves, chin arc) rather than getting a 3 px gap cut.
+_FLUSH_INNER_BOXES_1X = [
+    (540, 745, 960, 1080),   # Face: eyes, nose Y, mouth curves, chin arc
+]
+
 
 def _remove_small_components(mask: np.ndarray, min_area: int) -> np.ndarray:
     num, labels, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
@@ -54,15 +60,33 @@ def apply_white_border_clearance(
         mx1 = int(round((2.0 * X0_1X - x0) * scale))
         cv2.rectangle(prot, (mx0, int(round(y0 * scale))), (mx1, int(round(y1 * scale))), 255, -1)
 
+    flush = np.zeros((h, w), dtype=np.uint8)
+    for x0, y0, x1, y1 in _FLUSH_INNER_BOXES_1X:
+        cv2.rectangle(flush, (int(round(x0 * scale)), int(round(y0 * scale))),
+                      (int(round(x1 * scale)), int(round(y1 * scale))), 255, -1)
+
+    out = white_mask.copy()
+
+    # Keep delicate inner white lace flush with gold, and lightly smooth it so scallops stay crisp & unbroken
+    k_smooth = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+    for x0, y0, x1, y1 in _FLUSH_INNER_BOXES_1X:
+        ix0, iy0 = max(0, int(round(x0 * scale))), max(0, int(round(y0 * scale)))
+        ix1, iy1 = min(w, int(round(x1 * scale))), min(h, int(round(y1 * scale)))
+        roi = out[iy0:iy1, ix0:ix1]
+        roi = cv2.morphologyEx(roi, cv2.MORPH_CLOSE, k_smooth)
+        roi = (cv2.GaussianBlur(roi, (3, 3), 0.7) > 120).astype(np.uint8) * 255
+        out[iy0:iy1, ix0:ix1] = roi
+
     r = max(1, int(round(gap_px_2x * (scale / 2.0))))
     k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
     g_dil = cv2.dilate(gold_mask, k)
     # Light Gaussian smooth so the clearance edge follows smooth arcs without staircasing
     g_dil = (cv2.GaussianBlur(g_dil, (5, 5), 1.1) > 127).astype(np.uint8) * 255
 
-    out = white_mask.copy()
-    cut = (g_dil > 0) & (prot == 0)
+    cut = (g_dil > 0) & (prot == 0) & (flush == 0)
     out[cut] = 0
+    # Never overlap gold even inside flush/protected zones
+    out[gold_mask > 0] = 0
 
     # Remove tiny disconnected white crumbs left behind when clearing tight edges
     min_crumb = max(8, int(round(28 * (scale / 2.0) ** 2)))
