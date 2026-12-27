@@ -747,9 +747,11 @@ def redraw_paw_twig_buds(gold_mask: np.ndarray, white_mask: np.ndarray, scale: f
 
 def redraw_lower_belly_sprays(gold_mask: np.ndarray, white_mask: np.ndarray, scale: float = 2.0):
     """Replace blobby auto-traced gold floral sprays flanking the bottom-center white daisy."""
-    # Clear old left & right gold sprays (strictly outside the bottom-center white daisy at (749.5, 1802))
+    # Clear old left & right gold sprays (strictly INSIDE the bottom-center border curve and
+    # right of the foot border arc + open gold ring at (620, 1743))
     clear_left = np.array([
-        [622, 1732], [728, 1712], [732, 1780], [722, 1824], [622, 1824]
+        [633, 1726], [728, 1712], [732, 1780], [724, 1822],
+        [700, 1818], [670, 1810], [646, 1801], [633, 1791], [633, 1765],
     ], dtype=np.float32)
 
     for flip in (False, True):
