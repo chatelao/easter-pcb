@@ -62,7 +62,7 @@
     )
   )
 
-  (text "Easter PCB Bunny: Side White Geometric\nBoard Size: ~62.1 mm x 80.0 mm (1.6 mm FR4, ENIG finish)\nSource Repo: https://github.com/chatelao/easter-pcb\n\nPCB Layer Stack Mapping:\n  - Eco1.User  ← Soldermask (White) (soldermask body reference)\n  - F.Cu + F.Mask ← Copper / Gold (ENIG) (exposed ENIG gold copper)\n  - User.1 (Silk.Coral) ← Silkscreen (Coral / Pink)\n  - User.2 (Silk.Teal) ← Silkscreen (Teal / Sky)\n  - User.3 (Silk.Navy) ← Silkscreen (Navy Blue)\n  - User.4 (Silk.Yellow) ← Silkscreen (Mustard Yellow)\n  - User.5 (Silk.Dark) ← Silkscreen (Dark / Vias)\n  - Edge.Cuts  ← Edge.Cuts (board outline & cutouts)" (at 38.1 50.8 0)
+  (text "Easter PCB Bunny: Side White Geometric\nBoard Size: ~62.1 mm x 80.0 mm (1.6 mm FR4, ENIG finish)\nSource Repo: https://github.com/chatelao/easter-pcb\n\nPCB Layer Stack Mapping:\n  - Eco1.User  ← Soldermask (White) (soldermask body reference)\n  - F.Cu + F.Mask ← Copper / Gold (ENIG) (exposed ENIG gold copper)\n  - User.1 (Silk.Coral) ← Silkscreen (Coral)\n  - User.2 (Silk.Teal) ← Silkscreen (Teal)\n  - User.3 (Silk.Navy) ← Silkscreen (Navy)\n  - User.4 (Silk.Yellow) ← Silkscreen (Yellow)\n  - User.5 (Silk.Dark) ← Silkscreen (Dark/Outline)\n  - Edge.Cuts  ← Edge.Cuts (board outline & cutouts)" (at 38.1 50.8 0)
     (effects (font (size 2.0 2.0)) (justify left top))
     (uuid d7d9d517-88f7-57a5-998a-5f80ef491df4)
   )

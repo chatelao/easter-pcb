@@ -62,7 +62,7 @@
     )
   )
 
-  (text "Easter PCB Bunny: Side Purple Gold\nBoard Size: ~60.8 mm x 80.0 mm (1.6 mm FR4, ENIG finish)\nSource Repo: https://github.com/chatelao/easter-pcb\n\nPCB Layer Stack Mapping:\n  - Eco1.User  ← Soldermask (Purple) (soldermask body reference)\n  - F.Cu       ← Copper Under Mask (Relief) (raised relief copper under mask)\n  - F.Cu + F.Mask ← Copper / Gold (ENIG) (exposed ENIG gold copper)\n  - F.SilkS    ← Silkscreen (White)\n  - Edge.Cuts  ← Edge.Cuts (board outline & cutouts)" (at 38.1 50.8 0)
+  (text "Easter PCB Bunny: Side Purple Gold\nBoard Size: ~61.3 mm x 80.0 mm (1.6 mm FR4, ENIG finish)\nSource Repo: https://github.com/chatelao/easter-pcb\n\nPCB Layer Stack Mapping:\n  - Eco1.User  ← Soldermask (Purple) (soldermask body reference)\n  - F.Cu       ← Copper Under Mask (Relief) (raised relief copper under mask)\n  - F.Cu + F.Mask ← Copper / Gold (ENIG) (exposed ENIG gold copper)\n  - F.SilkS    ← Silkscreen (White)\n  - Edge.Cuts  ← Edge.Cuts (board outline & cutouts)" (at 38.1 50.8 0)
     (effects (font (size 2.0 2.0)) (justify left top))
     (uuid f004667c-5f7b-50ca-9897-27e1999f3008)
   )

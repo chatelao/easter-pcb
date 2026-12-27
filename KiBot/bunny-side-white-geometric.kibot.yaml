@@ -6,7 +6,7 @@ global:
 
 outputs:
   - name: render_top_png
-    comment: "Real KiCad 3D top render (White mask, Black silk, ENIG gold)"
+    comment: "Real KiCad 3D ray-traced top render (White mask, Dark silk, ENIG gold)"
     type: render_3d
     dir: .
     options:
@@ -15,18 +15,20 @@ outputs:
       orthographic: true
       width: 900
       height: 1200
-      auto_crop: true
-      ray_tracing: false
+      auto_crop: false
+      ray_tracing: true
+      wait_render: -300
       no_virtual: true
-      solder_mask: "#d8dbd6"
-      silk: "#1e1e22"
-      copper: "#9a7020"
+      subtract_mask_from_silk: false
+      solder_mask: "#e6e8e4"
+      silk: "#2d2822"
+      copper: "#b89038"
       board: "#8e7634"
-      background1: "#1a2026"
+      background1: "#2a2f35"
       background2: "#1a2026"
 
   - name: render_bottom_png
-    comment: "Real KiCad 3D bottom render (White mask, Black silk, ENIG gold)"
+    comment: "Real KiCad 3D bottom render (White mask, Dark silk, ENIG gold)"
     type: render_3d
     dir: .
     options:
@@ -35,14 +37,15 @@ outputs:
       orthographic: true
       width: 900
       height: 1200
-      auto_crop: true
+      auto_crop: false
       ray_tracing: false
       no_virtual: true
-      solder_mask: "#d8dbd6"
-      silk: "#1e1e22"
-      copper: "#9a7020"
+      subtract_mask_from_silk: false
+      solder_mask: "#e6e8e4"
+      silk: "#2d2822"
+      copper: "#b89038"
       board: "#8e7634"
-      background1: "#1a2026"
+      background1: "#2a2f35"
       background2: "#1a2026"
 
   - name: sch_svg
