@@ -1,0 +1,176 @@
+name: Build Gerber & JLCPCB Release Files with KiBot
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build & attach assets to (e.g. v0.8.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-gerbers:
+    name: Generate Gerbers & JLCPCB ZIPs (Real KiCad 8)
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/inti-cmnb/kicad8_auto_full:latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TARGET_TAG: ${{ inputs.tag || github.event.release.tag_name }}
+    steps:
+      - name: Checkout release tag (SHA-256)
+        run: |
+          rm -rf ./* ./.* 2>/dev/null || true
+          git clone --depth=1 --branch "$TARGET_TAG" "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" .
+          git config --global --add safe.directory "$PWD"
+          echo "Checked out tag: $TARGET_TAG"
+          git log -1 --oneline
+
+      - name: Ensure JLCPCB KiBot configs are available
+        run: |
+          if [ ! -f KiBot/jlcpcb.kibot.yaml ] || [ ! -f KiBot/multicolor-silk.kibot.yaml ]; then
+            echo "KiBot manufacturing configs missing on $TARGET_TAG; fetching from main..."
+            git clone --depth=1 --branch main "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" /tmp/main-cfg
+            mkdir -p KiBot
+            cp -n /tmp/main-cfg/KiBot/jlcpcb.kibot.yaml /tmp/main-cfg/KiBot/multicolor-silk.kibot.yaml KiBot/
+            rm -rf /tmp/main-cfg
+          fi
+          ls -lh KiBot/*.kibot.yaml
+
+      - name: Run KiBot Gerber & Drill exports for each bunny
+        run: |
+          mkdir -p release-assets/all
+          for dir in KiCad/bunny-*; do
+            name="$(basename "$dir")"
+            out="release-work/$name"
+            mkdir -p "$out"
+            echo "=== Exporting JLCPCB Gerbers & Drill for $name ==="
+            kibot -c KiBot/jlcpcb.kibot.yaml \
+              -b "$dir/$name.kicad_pcb" \
+              -e "$dir/$name.kicad_sch" \
+              -d "$out"
+
+            if grep -q '"User.1"' "$dir/$name.kicad_pcb"; then
+              echo "=== Exporting multicolor silkscreen Gerbers (User.1..User.5) for $name ==="
+              kibot -c KiBot/multicolor-silk.kibot.yaml \
+                -b "$dir/$name.kicad_pcb" \
+                -e "$dir/$name.kicad_sch" \
+                -d "$out"
+            fi
+
+            ls -lh "$out/gerbers"
+            if [ -d "$out/multicolor-silkscreen" ]; then
+              ls -lh "$out/multicolor-silkscreen"
+            fi
+          done
+
+      - name: Package JLCPCB-ready ZIP archives
+        run: |
+          python3 - <<'EOF'
+          import os, zipfile
+
+          tag = os.environ["TARGET_TAG"]
+          work_root = "release-work"
+          assets_dir = "release-assets"
+          os.makedirs(assets_dir, exist_ok=True)
+
+          all_zip_path = os.path.join(assets_dir, f"easter-pcb-{tag}-all-jlcpcb.zip")
+          with zipfile.ZipFile(all_zip_path, "w", compression=zipfile.ZIP_DEFLATED) as all_zf:
+              for name in sorted(os.listdir(work_root)):
+                  bdir = os.path.join(work_root, name)
+                  gdir = os.path.join(bdir, "gerbers")
+                  if not os.path.isdir(gdir):
+                      continue
+
+                  # Standard JLCPCB Gerber + Excellon drill ZIP (flat, drag-and-drop ready)
+                  # Excludes drill map PDF / txt report so JLCPCB auto-import stays warning-free
+                  jlcpcb_zip = os.path.join(assets_dir, f"{name}-{tag}-jlcpcb.zip")
+                  with zipfile.ZipFile(jlcpcb_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                      for fn in sorted(os.listdir(gdir)):
+                          if fn.endswith((".pdf", ".txt")):
+                              continue
+                          full = os.path.join(gdir, fn)
+                          zf.write(full, arcname=fn)
+                          all_zf.write(full, arcname=f"{name}/{fn}")
+                  print(f"Created {jlcpcb_zip} ({os.path.getsize(jlcpcb_zip)/1024:.1f} KB)")
+
+                  # Optional multicolor silkscreen Gerbers ZIP (User.1..User.5)
+                  mdir = os.path.join(bdir, "multicolor-silkscreen")
+                  if os.path.isdir(mdir):
+                      multi_zip = os.path.join(assets_dir, f"{name}-{tag}-multicolor-silkscreen.zip")
+                      with zipfile.ZipFile(multi_zip, "w", compression=zipfile.ZIP_DEFLATED) as mzf:
+                          for fn in sorted(os.listdir(mdir)):
+                              full = os.path.join(mdir, fn)
+                              mzf.write(full, arcname=fn)
+                              all_zf.write(full, arcname=f"{name}/multicolor-silkscreen/{fn}")
+                      print(f"Created {multi_zip} ({os.path.getsize(multi_zip)/1024:.1f} KB)")
+
+          print(f"Created {all_zip_path} ({os.path.getsize(all_zip_path)/1024:.1f} KB)")
+          EOF
+          rm -rf release-assets/all
+          ls -lh release-assets/
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: jlcpcb-gerbers-${{ env.TARGET_TAG }}
+          path: release-assets/*.zip
+
+      - name: Attach ZIPs to GitHub Release
+        run: |
+          if ! command -v gh >/dev/null 2>&1; then
+            echo "gh CLI not installed in container; uploading via GitHub REST API..."
+            python3 - <<'EOF'
+          import json, os, urllib.request, urllib.parse
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          tag = os.environ["TARGET_TAG"]
+          token = os.environ["GH_TOKEN"]
+          headers = {
+              "Authorization": f"Bearer {token}",
+              "Accept": "application/vnd.github+json",
+              "X-GitHub-Api-Version": "2022-11-28",
+          }
+
+          req = urllib.request.Request(
+              f"https://api.github.com/repos/{repo}/releases/tags/{urllib.parse.quote(tag)}",
+              headers=headers,
+          )
+          with urllib.request.urlopen(req) as resp:
+              rel = json.loads(resp.read().decode())
+
+          upload_url = rel["upload_url"].split("{", 1)[0]
+          existing = {a["name"]: a["id"] for a in rel.get("assets", [])}
+
+          for fn in sorted(os.listdir("release-assets")):
+              if not fn.endswith(".zip"):
+                  continue
+              if fn in existing:
+                  del_req = urllib.request.Request(
+                      f"https://api.github.com/repos/{repo}/releases/assets/{existing[fn]}",
+                      headers=headers,
+                      method="DELETE",
+                  )
+                  with urllib.request.urlopen(del_req):
+                      pass
+              path = os.path.join("release-assets", fn)
+              with open(path, "rb") as f:
+                  data = f.read()
+              up_req = urllib.request.Request(
+                  f"{upload_url}?name={urllib.parse.quote(fn)}",
+                  data=data,
+                  headers={**headers, "Content-Type": "application/zip"},
+                  method="POST",
+              )
+              with urllib.request.urlopen(up_req) as resp:
+                  res = json.loads(resp.read().decode())
+                  print(f"Uploaded {fn} ({res['size']} bytes)")
+          EOF
+          else
+            gh release upload "$TARGET_TAG" release-assets/*.zip --clobber
+          fi

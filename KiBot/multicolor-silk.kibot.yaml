@@ -1,0 +1,34 @@
+kibot:
+  version: 1
+
+global:
+  out_dir: .
+
+outputs:
+  - name: multicolor_silkscreen_gerbers
+    comment: "Additional User.1..User.5 multicolor silkscreen Gerber layers for reference / multicolor PCB orders"
+    type: gerber
+    dir: multicolor-silkscreen
+    options:
+      exclude_edge_layer: true
+      exclude_pads_from_silkscreen: false
+      use_aux_axis_as_origin: false
+      plot_sheet_reference: false
+      plot_footprint_refs: false
+      plot_footprint_values: false
+      force_plot_invisible_refs_vals: false
+      tent_vias: true
+      use_protel_extensions: false
+      create_gerber_job_file: false
+      disable_aperture_macros: true
+      gerber_precision: 4.6
+      use_gerber_x2_attributes: false
+      use_gerber_net_attributes: false
+      line_width: 0.1
+      subtract_mask_from_silk: false
+    layers:
+      - layer: User.1
+      - layer: User.2
+      - layer: User.3
+      - layer: User.4
+      - layer: User.5
