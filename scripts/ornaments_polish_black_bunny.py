@@ -757,9 +757,10 @@ def redraw_paw_twig_buds(gold_mask: np.ndarray, white_mask: np.ndarray, scale: f
 def redraw_lower_belly_sprays(gold_mask: np.ndarray, white_mask: np.ndarray, scale: float = 2.0):
     """Replace blobby auto-traced gold floral sprays flanking the bottom-center white daisy."""
     # Clear old left & right gold sprays (strictly INSIDE the bottom-center border curve and
-    # right of the foot border arc + open gold ring at (620, 1743))
+    # right of the foot border arc + open gold ring at (620, 1743); widened at top-inner edge
+    # to erase leftover sliced bud fragments beside the upright inner buds and the top dot)
     clear_left = np.array([
-        [633, 1726], [728, 1712], [732, 1780], [724, 1822],
+        [633, 1705], [740, 1705], [740, 1776], [724, 1822],
         [700, 1818], [670, 1810], [646, 1801], [633, 1791], [633, 1765],
     ], dtype=np.float32)
 
@@ -784,26 +785,27 @@ def redraw_lower_belly_sprays(gold_mask: np.ndarray, white_mask: np.ndarray, sca
             draw_leaf(gold_mask, base, (tip[0] - ux * 2.5 - nx * hw * 0.65, tip[1] - uy * 2.5 - ny * hw * 0.65),
                       half_w=hw * 0.42, scale=scale)
 
-        # 1. Main sweeping stem from daisy edge (732, 1796) arching up-left to (686, 1720)
-        stem_main = eval_cubic([P(731, 1796), P(716, 1786), P(702, 1762), P(686, 1720)], 32)
+        # 1. Main sweeping stem from daisy edge (731, 1796) arching up-left to (690, 1726)
+        stem_main = eval_cubic([P(731, 1796), P(716, 1784), P(703, 1760), P(692, 1730)], 32)
         draw_tapered_stroke(gold_mask, stem_main, 3.8, 2.2, scale=scale)
+        # Top bud flowing cleanly outward/upward along main stem
+        draw_mini_tulip_bud(P(694, 1735), P(686, 1713), hw=7.6)
 
-        # Top bud on main stem
-        draw_mini_tulip_bud(P(696, 1748), P(708, 1726), hw=7.8)
-        # Small upper-right inner bud near center
+        # Small upper-right inner bud standing cleanly upright near center
         draw_tapered_stroke(gold_mask, eval_quad([P(723, 1789), P(725, 1773), P(725, 1758)], 14), 2.8, 2.0, scale=scale)
-        draw_mini_tulip_bud(P(725, 1762), P(724, 1743), hw=7.2)
+        draw_mini_tulip_bud(P(725, 1762), P(725, 1742), hw=7.0)
 
-        # 2. Upper-left arching branch from (704, 1766) to (640, 1742)
-        br_top = eval_cubic([P(704, 1766), P(684, 1752), P(662, 1744), P(638, 1742)], 24)
+        # 2. Upper-left arching branch from (704, 1766) to (640, 1742) with crisp separated leaves
+        br_top = eval_cubic([P(704, 1766), P(684, 1752), P(662, 1744), P(640, 1740)], 24)
         draw_tapered_stroke(gold_mask, br_top, 3.2, 2.0, scale=scale)
-        # Leaves along upper-left branch
-        draw_leaf(gold_mask, P(688, 1756), P(666, 1736), half_w=4.4, scale=scale)
-        draw_leaf(gold_mask, P(674, 1749), P(652, 1732), half_w=4.0, scale=scale)
-        # Tulip bud at tip of mid-left branch
-        br_mid = eval_cubic([P(706, 1772), P(682, 1768), P(662, 1763), P(648, 1757)], 20)
+        draw_leaf(gold_mask, P(686, 1754), P(674, 1730), half_w=4.2, scale=scale)
+        draw_leaf(gold_mask, P(664, 1746), P(649, 1727), half_w=3.8, scale=scale)
+
+        # Mid-left branch with tulip bud at tip and a single clean outward leaf
+        br_mid = eval_cubic([P(708, 1773), P(684, 1768), P(662, 1762), P(648, 1757)], 20)
         draw_tapered_stroke(gold_mask, br_mid, 3.0, 2.0, scale=scale)
-        draw_mini_tulip_bud(P(658, 1760), P(636, 1754), hw=7.8)
+        draw_mini_tulip_bud(P(656, 1760), P(636, 1754), hw=7.6)
+        draw_leaf(gold_mask, P(684, 1768), P(664, 1756), half_w=3.6, scale=scale)
 
         # 3. Lower-left arching branch from (718, 1785) out to (646, 1786)
         br_low = eval_cubic([P(718, 1785), P(692, 1779), P(668, 1780), P(648, 1786)], 24)
@@ -816,9 +818,8 @@ def redraw_lower_belly_sprays(gold_mask: np.ndarray, white_mask: np.ndarray, sca
                      center_r=3.2, center_hole_r=1.5, scale=scale)
 
         # Bottom horizontal leaves hugging above the scalloped border
-        draw_leaf(gold_mask, P(724, 1796), P(695, 1794), half_w=4.8, scale=scale)
-        draw_leaf(gold_mask, P(728, 1805), P(698, 1811), half_w=4.8, scale=scale)
-        draw_leaf(gold_mask, P(696, 1775), P(674, 1766), half_w=4.2, scale=scale)
+        draw_leaf(gold_mask, P(724, 1796), P(695, 1794), half_w=4.6, scale=scale)
+        draw_leaf(gold_mask, P(728, 1805), P(698, 1811), half_w=4.6, scale=scale)
 
     _one(False)
     _one(True)
