@@ -327,49 +327,58 @@ def redraw_center_egg_flora_and_bands(gold_mask: np.ndarray, white_mask: np.ndar
     draw_tapered_stroke(layer, ct_stem, 4.0, 2.8, scale=scale)
     draw_tulip(layer, (744, 1252), scale_t=1.06, tilt_deg=2.0, scale=scale)
 
+    def _cubic_pt_tan(ctrl, t: float):
+        p0, p1, p2, p3 = ctrl
+        u = 1.0 - t
+        x = u**3 * p0[0] + 3 * u**2 * t * p1[0] + 3 * u * t**2 * p2[0] + t**3 * p3[0]
+        y = u**3 * p0[1] + 3 * u**2 * t * p1[1] + 3 * u * t**2 * p2[1] + t**3 * p3[1]
+        dx = 3 * u**2 * (p1[0] - p0[0]) + 6 * u * t * (p2[0] - p1[0]) + 3 * t**2 * (p3[0] - p2[0])
+        dy = 3 * u**2 * (p1[1] - p0[1]) + 6 * u * t * (p2[1] - p1[1]) + 3 * t**2 * (p3[1] - p2[1])
+        L = max(1e-6, math.hypot(dx, dy))
+        return (x, y), (dx / L, dy / L)
+
+    def _draw_drooping_bell(ctrl, t: float, dx_drop: float, dy_drop: float, size: float, tilt_deg: float, w_base: float = 2.5):
+        """Attach a pedicel tangentially at parameter t along ctrl so it grows smoothly out of the stem."""
+        (sx, sy), (tx, ty) = _cubic_pt_tan(ctrl, t)
+        end = (sx + dx_drop, sy + dy_drop)
+        # First control point leaves along the stem's forward tangent; second drops straight into bell crown
+        c1 = (sx + tx * 8.0, sy + ty * 8.0)
+        c2 = (end[0], end[1] - max(4.0, dy_drop * 0.45))
+        ped = eval_cubic([ (sx, sy), c1, c2, end ], 18)
+        draw_tapered_stroke(layer, ped, w_base, 1.9, scale=scale)
+        draw_lily_bell(layer, (end[0], end[1] - 1.5), size=size, tilt_deg=tilt_deg, scale=scale)
+
     # --- Lily-of-the-valley main arch & 4 drooping bells ---
-    arch1 = eval_cubic([(760, 1370), (762, 1308), (776, 1244), (822, 1244)], 36)
+    arch1_ctrl = [(760, 1370), (762, 1306), (776, 1244), (816, 1245)]
+    arch1 = eval_cubic(arch1_ctrl, 48)
     draw_tapered_stroke(layer, arch1, 3.6, 2.2, scale=scale)
 
-    # Pedicel + bell 1 (top-right)
-    ped1 = eval_quad([(818, 1244), (825, 1246), (826, 1254)], 14)
-    draw_tapered_stroke(layer, ped1, 2.4, 2.0, scale=scale)
-    draw_lily_bell(layer, (826, 1252), size=0.92, tilt_deg=-8.0, scale=scale)
+    # Smooth terminal droop at tip of arch1 + 3 tangential side pedicels
+    _draw_drooping_bell(arch1_ctrl, 0.99, 6.0, 9.0, size=0.90, tilt_deg=-7.0, w_base=2.2)
+    _draw_drooping_bell(arch1_ctrl, 0.72, 11.0, 13.0, size=0.96, tilt_deg=-6.0, w_base=2.4)
+    _draw_drooping_bell(arch1_ctrl, 0.49, 13.0, 13.0, size=1.00, tilt_deg=-5.0, w_base=2.5)
+    _draw_drooping_bell(arch1_ctrl, 0.29, 14.0, 13.0, size=0.98, tilt_deg=-4.0, w_base=2.6)
 
-    # Pedicel + bell 2 (upper-mid)
-    ped2 = eval_quad([(792, 1254), (802, 1256), (803, 1266)], 14)
-    draw_tapered_stroke(layer, ped2, 2.4, 2.0, scale=scale)
-    draw_lily_bell(layer, (803, 1264), size=0.98, tilt_deg=-6.0, scale=scale)
-
-    # Pedicel + bell 3 (mid)
-    ped3 = eval_quad([(774, 1278), (786, 1279), (788, 1290)], 14)
-    draw_tapered_stroke(layer, ped3, 2.4, 2.0, scale=scale)
-    draw_lily_bell(layer, (788, 1288), size=1.02, tilt_deg=-5.0, scale=scale)
-
-    # Pedicel + bell 4 (lower-mid)
-    ped4 = eval_quad([(765, 1308), (777, 1308), (779, 1319)], 14)
-    draw_tapered_stroke(layer, ped4, 2.4, 2.0, scale=scale)
-    draw_lily_bell(layer, (779, 1317), size=1.00, tilt_deg=-4.0, scale=scale)
-
-    # --- Lily-of-the-valley secondary right arch & 2 drooping bells ---
-    arch2 = eval_cubic([(796, 1370), (798, 1326), (808, 1290), (830, 1292)], 30)
+    # --- Lily-of-the-valley secondary right arch & 2 drooping bells (safely inside egg_clip) ---
+    arch2_ctrl = [(796, 1370), (796, 1326), (804, 1294), (819, 1295)]
+    arch2 = eval_cubic(arch2_ctrl, 40)
     draw_tapered_stroke(layer, arch2, 3.2, 2.0, scale=scale)
 
-    ped5 = eval_quad([(826, 1292), (832, 1295), (832, 1304)], 14)
-    draw_tapered_stroke(layer, ped5, 2.3, 1.9, scale=scale)
-    draw_lily_bell(layer, (832, 1302), size=0.88, tilt_deg=-4.0, scale=scale)
+    _draw_drooping_bell(arch2_ctrl, 0.99, 4.0, 9.0, size=0.84, tilt_deg=-5.0, w_base=2.0)
+    _draw_drooping_bell(arch2_ctrl, 0.56, 9.0, 11.0, size=0.84, tilt_deg=-4.0, w_base=2.2)
 
-    ped6 = eval_quad([(806, 1316), (814, 1318), (815, 1327)], 14)
-    draw_tapered_stroke(layer, ped6, 2.3, 1.9, scale=scale)
-    draw_lily_bell(layer, (815, 1325), size=0.88, tilt_deg=-3.0, scale=scale)
-
-    # Right-side sweeping grass blades at bottom
-    draw_leaf(layer, (792, 1370), (784, 1344), half_w=5.0, curve=0.04, scale=scale)
+    # Right-side sweeping grass blades at bottom (clear of all bells and egg_clip)
+    draw_leaf(layer, (792, 1370), (784, 1350), half_w=4.4, curve=0.04, scale=scale)
     r_blade = (
-        eval_cubic([(798, 1370), (818, 1356), (832, 1340), (838, 1322)], 20)
-        + eval_cubic([(838, 1322), (826, 1336), (812, 1350), (792, 1370)], 20)
+        eval_cubic([(798, 1370), (812, 1358), (822, 1346), (826, 1334)], 20)
+        + eval_cubic([(826, 1334), (818, 1348), (808, 1359), (792, 1370)], 20)
     )
     cv2.fillPoly(layer, [to_px(r_blade, scale)], 255, lineType=cv2.LINE_AA)
+
+    # Remove tiny leftover specks right of the secondary arch (between bell 5 and the egg rim)
+    cv2.circle(gold_mask, (int(round(838 * scale)), int(round(1297 * scale))), int(round(5 * scale)), 0, -1)
+    cv2.line(gold_mask, (int(round(839 * scale)), int(round(1316 * scale))),
+             (int(round(832 * scale)), int(round(1346 * scale))), 0, max(1, int(round(6 * scale))))
 
     # --- Clean bottom beaded/dotted band (y=1373..1397) ---
     band_clear = np.zeros((h, w), dtype=np.uint8)
