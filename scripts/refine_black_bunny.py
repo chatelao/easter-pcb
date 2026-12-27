@@ -206,11 +206,13 @@ def main() -> None:
     # Prevent overlap where white might have closed onto gold
     white_mask[gold_mask > 0] = 0
 
-    # 4b. Replace noisy auto-traced butterflies and flowers with crisp parametric Bezier shapes
+    # 4b. Replace noisy auto-traced butterflies, flowers, ornaments, and leaves with crisp parametric Bezier shapes
     from flowers_butterflies_black_bunny import apply_flowers_and_butterflies
     from ornaments_polish_black_bunny import apply_ornaments_polish
+    from leaves_polish_black_bunny import apply_leaves_polish
     apply_flowers_and_butterflies(gold_mask, white_mask, scale=2)
     apply_ornaments_polish(gold_mask, white_mask, scale=2)
+    apply_leaves_polish(gold_mask, scale=2)
     gold_mask = cv2.bitwise_and(gold_mask, fg2)
     white_mask = cv2.bitwise_and(white_mask, fg2)
     white_mask[gold_mask > 0] = 0
