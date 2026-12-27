@@ -273,9 +273,13 @@ def redraw_center_egg_flora_and_bands(gold_mask: np.ndarray, white_mask: np.ndar
     # Compute an inner egg clip mask so we never damage the outer gold egg rim
     h, w = gold_mask.shape
     egg_clip = np.zeros((h, w), dtype=np.uint8)
-    # Egg interior ellipse (strictly inside the gold rim so outer rim is never touched)
+    # Upper/floral clip stays strictly inside the narrower upper ovoid shoulders
     cv2.ellipse(egg_clip, (int(round(749.5 * scale)), int(round(1287.5 * scale))),
                 (int(round(91.0 * scale)), int(round(128.0 * scale))), 0, 0, 360, 255, -1)
+    # Wider clip for the fuller bottom beaded band so rails weld seamlessly into the lower rim
+    band_clip = np.zeros((h, w), dtype=np.uint8)
+    cv2.ellipse(band_clip, (int(round(749.5 * scale)), int(round(1287.5 * scale))),
+                (int(round(106.0 * scale)), int(round(130.0 * scale))), 0, 0, 360, 255, -1)
 
     # 1. Erase old tulips & lilies-of-the-valley inside the central floral window (y=1226..1372)
     flora_clear = np.zeros((h, w), dtype=np.uint8)
@@ -380,32 +384,35 @@ def redraw_center_egg_flora_and_bands(gold_mask: np.ndarray, white_mask: np.ndar
     cv2.line(gold_mask, (int(round(839 * scale)), int(round(1316 * scale))),
              (int(round(832 * scale)), int(round(1346 * scale))), 0, max(1, int(round(6 * scale))))
 
-    # --- Clean bottom beaded/dotted band (y=1373..1397) ---
+    # --- Clean bottom beaded/dotted band (continuous rim-to-rim, zero end blobs) ---
+    xs_clr = np.linspace(640, 859, 80)
+    band_top_pts = [(x, 1373.5 - 12.0 * ((x - 749.5) / 100.0) ** 2) for x in xs_clr]
+    band_bot_pts = [(x, 1395.5 - 12.0 * ((x - 749.5) / 100.0) ** 2) for x in xs_clr]
     band_clear = np.zeros((h, w), dtype=np.uint8)
-    for x in range(660, 840):
-        # Curved band following egg bottom curvature
-        dx = (x - 749.5) / 100.0
-        yc = 1384.5 - 12.0 * (dx * dx)
-        cv2.line(band_clear, (int(round(x * scale)), int(round((yc - 10) * scale))),
-                 (int(round(x * scale)), int(round((yc + 10) * scale))), 255, 2)
-    band_clear = cv2.bitwise_and(band_clear, egg_clip)
+    cv2.fillPoly(band_clear, [to_px(band_top_pts + list(reversed(band_bot_pts)), scale)], 255)
+    band_clear = cv2.bitwise_and(band_clear, band_clip)
     gold_mask[band_clear > 0] = 0
+    layer[band_clear > 0] = 0
 
-    # Upper & lower smooth curved rails + 11 crisp evenly spaced dots
-    xs_rail = np.linspace(658, 841, 60)
-    rail_top = [(x, 1375.5 - 12.0 * ((x - 749.5) / 100.0) ** 2) for x in xs_rail]
-    rail_bot = [(x, 1393.5 - 12.0 * ((x - 749.5) / 100.0) ** 2) for x in xs_rail]
-    draw_polyline(layer, rail_top, thickness=4.0, scale=scale, value=255)
-    draw_polyline(layer, rail_bot, thickness=4.0, scale=scale, value=255)
-    for k in range(11):
-        u = -0.82 + 1.64 * (k / 10.0)
-        x = 749.5 + u * 96.0
-        y = 1384.5 - 12.0 * ((x - 749.5) / 100.0) ** 2
-        draw_dot(layer, (x, y), 3.4, scale=scale, value=255)
-
-    # Composite clipped layer onto gold_mask
+    # Composite floral layer clipped to egg_clip onto gold_mask
     layer = cv2.bitwise_and(layer, egg_clip)
     gold_mask[layer > 0] = 255
+
+    # Upper & lower smooth curved rails + 9 crisp dots clipped to wider band_clip
+    band_layer = np.zeros((h, w), dtype=np.uint8)
+    xs_rail = np.linspace(640, 859, 80)
+    rail_top = [(x, 1375.5 - 12.0 * ((x - 749.5) / 100.0) ** 2) for x in xs_rail]
+    rail_bot = [(x, 1393.5 - 12.0 * ((x - 749.5) / 100.0) ** 2) for x in xs_rail]
+    draw_polyline(band_layer, rail_top, thickness=4.0, scale=scale, value=255)
+    draw_polyline(band_layer, rail_bot, thickness=4.0, scale=scale, value=255)
+    # 9 crisp, evenly spaced dots with clean breathing room from the inner egg rim
+    for k in range(9):
+        u = -0.74 + 1.48 * (k / 8.0)
+        x = 749.5 + u * 96.0
+        y = 1384.5 - 12.0 * ((x - 749.5) / 100.0) ** 2
+        draw_dot(band_layer, (x, y), 3.6, scale=scale, value=255)
+    band_layer = cv2.bitwise_and(band_layer, band_clip)
+    gold_mask[band_layer > 0] = 255
 
 
 # ---------------------------------------------------------------------------
